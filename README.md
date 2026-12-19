@@ -46,6 +46,15 @@ time — whether or not the app is open, and even after a reboot.
 > you publish on Play and that's a problem, remove it — the app already
 > falls back to asking for the "Alarms & reminders" permission.
 
+## Install
+
+On your Android phone (8.0+), download the latest APK:
+
+**https://github.com/Rblivingstone/pottytrainer/releases/latest/download/PottyTrainer.apk**
+
+Tap the downloaded file and allow installing from your browser/Files app when
+prompted. A new release is published automatically every time `main` changes.
+
 ## Building
 
 Requires JDK 17+ and the Android SDK (API 35).
