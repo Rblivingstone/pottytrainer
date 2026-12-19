@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Potty Trainer</string>
+    <string name="announcement">It is time for a potty break</string>
+
+    <string name="reminders_on">Reminders on</string>
+    <string name="status_off">Reminders are paused.</string>
+    <string name="status_none">No reminders scheduled. Add a time below.</string>
+    <string name="status_next">Next reminder: %1$s at %2$s</string>
+    <string name="schedule">Schedule</string>
+    <string name="empty_schedule">Your schedule is empty.\nTap \"Add reminders\" to create one.</string>
+    <string name="add_reminders">Add reminders</string>
+    <string name="edit_reminder">Edit reminder</string>
+    <string name="test_announcement">Test announcement</string>
+    <string name="delete">Delete</string>
+    <string name="save">Save</string>
+    <string name="privacy_note">Private by design: this app has no internet permission, no accounts, no analytics and no ads. Your schedule never leaves this phone. Speech uses your phone\'s offline text-to-speech voice.</string>
+
+    <string name="exact_warning">Allow \"Alarms &amp; reminders\" so reminders play exactly on time.</string>
+    <string name="notif_warning">Allow notifications so you can see reminders and so the app can speak reliably in the background.</string>
+    <string name="fix">Allow</string>
+
+    <string name="mode_single">One time</string>
+    <string name="mode_interval">Repeat every…</string>
+    <string name="time_label">Time: %1$s</string>
+    <string name="start_time_label">From: %1$s</string>
+    <string name="end_time_label">Until: %1$s</string>
+    <string name="every">Every</string>
+    <string name="minutes">minutes</string>
+    <string name="days">Days</string>
+
+    <string name="every_day">Every day</string>
+    <string name="weekdays">Weekdays</string>
+    <string name="weekends">Weekends</string>
+    <string name="no_days">Never</string>
+
+    <string name="error_no_days">Pick at least one day.</string>
+    <string name="error_every">Interval must be at least 5 minutes.</string>
+    <string name="error_range">The end time must be after the start time.</string>
+    <string name="error_too_many">That would create too many reminders.</string>
+
+    <string name="channel_spoken">Spoken reminders</string>
+    <string name="channel_spoken_desc">Shown while a potty break reminder is spoken aloud.</string>
+    <string name="channel_fallback">Reminder alerts</string>
+    <string name="channel_fallback_desc">Used only if the reminder can\'t be spoken (e.g. no text-to-speech voice installed).</string>
+</resources>
