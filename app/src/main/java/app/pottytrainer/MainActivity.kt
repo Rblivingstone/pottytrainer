@@ -49,6 +49,17 @@ class MainActivity : Activity() {
     private lateinit var forecastCaption: TextView
     private lateinit var forecastChart: ForecastChartView
 
+    // While the screen is open, sync about once a minute so everyone's entries show up.
+    private val uiHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val syncExecutor = java.util.concurrent.Executors.newSingleThreadExecutor()
+    private val syncRunning = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val liveSync = object : Runnable {
+        override fun run() {
+            syncNow()
+            uiHandler.postDelayed(this, LIVE_SYNC_MS)
+        }
+    }
+
     // Redraw when a sync delivers a new forecast (callbacks arrive on the main thread).
     private val forecastListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
         render()
@@ -121,12 +132,37 @@ class MainActivity : Activity() {
         requestNotificationPermission(force = false)
         applyChanges()
         ForecastScheduler.prefsFor(this).registerOnSharedPreferenceChangeListener(forecastListener)
-        SyncJobService.requestSync(this)
+        eventLogPrefs().registerOnSharedPreferenceChangeListener(forecastListener)
+        SyncJobService.ensurePeriodic(this)
+        uiHandler.post(liveSync)
     }
 
     override fun onPause() {
+        uiHandler.removeCallbacks(liveSync)
         ForecastScheduler.prefsFor(this).unregisterOnSharedPreferenceChangeListener(forecastListener)
+        eventLogPrefs().unregisterOnSharedPreferenceChangeListener(forecastListener)
         super.onPause()
+    }
+
+    override fun onDestroy() {
+        syncExecutor.shutdown()
+        super.onDestroy()
+    }
+
+    private fun eventLogPrefs() = getSharedPreferences("event_log", MODE_PRIVATE)
+
+    /** Sync now in the background (no-op if a sync is already running). */
+    private fun syncNow() {
+        if (!ServerConfig(this).isConfigured || !syncRunning.compareAndSet(false, true)) return
+        val app = applicationContext
+        syncExecutor.execute {
+            try {
+                if (!SyncManager.sync(app)) SyncJobService.requestSync(app) // retry when online
+            } finally {
+                syncRunning.set(false)
+                uiHandler.post { if (!isDestroyed) render() }
+            }
+        }
     }
 
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
@@ -142,10 +178,24 @@ class MainActivity : Activity() {
         return super.onOptionsItemSelected(item)
     }
 
+    private fun confirmDelete(e: LoggedEvent) {
+        AlertDialog.Builder(this)
+            .setMessage(getString(R.string.delete_confirm, getString(e.type.labelRes), formatMillis(e.occurredAt)))
+            .setPositiveButton(R.string.delete) { _, _ ->
+                eventLog.delete(e.id)
+                SyncJobService.requestSync(this)
+                syncNow()
+                render()
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
     private fun logEvent(type: EventType) {
         val e = eventLog.log(type)
         if (type == EventType.BOWEL_MOVEMENT) ForecastScheduler.onBowelMovementLogged(this)
         SyncJobService.requestSync(this)
+        syncNow()
         Toast.makeText(
             this, getString(R.string.logged, getString(type.labelRes), formatMillis(e.occurredAt)), Toast.LENGTH_SHORT,
         ).show()
@@ -188,11 +238,7 @@ class MainActivity : Activity() {
                 date.dayOfWeek.getDisplayName(TextStyle.SHORT, locale) + " "
             row.findViewById<TextView>(R.id.event_label).setText(e.type.labelRes)
             row.findViewById<TextView>(R.id.event_time).text = dayPrefix + formatMillis(e.occurredAt)
-            row.findViewById<ImageButton>(R.id.event_delete).setOnClickListener {
-                eventLog.delete(e.id)
-                SyncJobService.requestSync(this)
-                render()
-            }
+            row.findViewById<ImageButton>(R.id.event_delete).setOnClickListener { confirmDelete(e) }
             recentList.addView(row)
         }
         findViewById<View>(R.id.recent_header).visibility =
@@ -392,7 +438,8 @@ class MainActivity : Activity() {
 
     private companion object {
         const val DEFAULT_EVERY = 60
-        const val RECENT_COUNT = 8
+        const val RECENT_COUNT = 10
+        const val LIVE_SYNC_MS = 60_000L
     }
 
     private fun toast(res: Int) = Toast.makeText(this, res, Toast.LENGTH_SHORT).show()

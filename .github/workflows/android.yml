@@ -32,13 +32,37 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
+      # Decode the release signing key from repository secrets (see RELEASING.md).
+      # Every published build is signed with this same key, so new versions
+      # install over old ones and keep the app's data.
+      - name: Set up release signing
+        env:
+          KEYSTORE_B64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.SIGNING_KEYSTORE_PASSWORD }}
+        run: |
+          echo "VERSION_CODE=$((GITHUB_RUN_NUMBER + 100))" >> "$GITHUB_ENV"
+          if [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PASSWORD" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            echo "SIGNING_KEYSTORE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+            echo "Release signing key configured."
+          else
+            echo "::warning::Signing secrets not set; the release APK will be unsigned and no GitHub Release will be published."
+          fi
       # ubuntu-latest ships the Android SDK (ANDROID_HOME); AGP installs any missing platform.
       - name: Test, lint and build
+        env:
+          SIGNING_KEYSTORE_PASSWORD: ${{ secrets.SIGNING_KEYSTORE_PASSWORD }}
         run: ./gradlew --no-daemon testDebugUnitTest lintDebug assembleDebug assembleRelease
+      - name: Find the release APK
+        run: |
+          APK=$(ls app/build/outputs/apk/release/*.apk | head -1)
+          echo "RELEASE_APK=$APK" >> "$GITHUB_ENV"
+          BT=$(ls -d $ANDROID_HOME/build-tools/*/ | sort -V | tail -1)
+          echo "BUILD_TOOLS=$BT" >> "$GITHUB_ENV"
+          echo "Release APK: $APK"
       - name: Verify the APK requests only the expected permissions
         run: |
-          AAPT=$(ls -d $ANDROID_HOME/build-tools/*/ | sort -V | tail -1)aapt2
-          $AAPT dump permissions app/build/outputs/apk/release/app-release-unsigned.apk \
+          "${BUILD_TOOLS}aapt2" dump permissions "$RELEASE_APK" \
             | grep -oP "uses-permission: name='\K[^']+" | sort > actual.txt
           sort > expected.txt <<'LIST'
           android.permission.ACCESS_NETWORK_STATE
@@ -55,23 +79,31 @@ jobs:
           diff -u expected.txt actual.txt || { echo "::error::APK permissions changed"; exit 1; }
       - uses: actions/upload-artifact@v4
         with:
-          name: app-debug
-          path: app/build/outputs/apk/debug/app-debug.apk
-      # Every change to main publishes a GitHub Release with a directly
-      # downloadable APK. The newest one is always at:
+          name: app-apks
+          path: |
+            app/build/outputs/apk/debug/app-debug.apk
+            app/build/outputs/apk/release/*.apk
+      # Every change to main publishes a GitHub Release with the signed APK.
+      # The newest one is always at:
       #   https://github.com/<owner>/<repo>/releases/latest/download/PottyTrainer.apk
       - name: Publish release
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          if [ -z "${SIGNING_KEYSTORE:-}" ]; then
+            echo "::warning::Skipping the GitHub Release: signing secrets are not configured (see RELEASING.md)."
+            exit 0
+          fi
+          "${BUILD_TOOLS}apksigner" verify --print-certs "$RELEASE_APK" | tee certs.txt
+          FINGERPRINT=$(grep -m1 -oP 'certificate SHA-256 digest: \K\S+' certs.txt)
           VERSION=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)
           TAG="v${VERSION}-build${GITHUB_RUN_NUMBER}"
-          cp app/build/outputs/apk/debug/app-debug.apk PottyTrainer.apk
+          cp "$RELEASE_APK" PottyTrainer.apk
           gh release create "$TAG" PottyTrainer.apk \
             --target "$GITHUB_SHA" \
             --title "Potty Trainer ${VERSION} (build ${GITHUB_RUN_NUMBER})" \
             --latest \
-            --notes "Download **PottyTrainer.apk** below on your Android phone (Android 8.0+), tap it, and allow installing from your browser or Files app when asked.
+            --notes "Download **PottyTrainer.apk** below on your Android phone (Android 8.0+) and tap it. If an earlier signed version is installed, Android offers to update it and keeps your data.
 
-          Built from ${GITHUB_SHA::7}."
+          Built from ${GITHUB_SHA::7}. Signing certificate SHA-256: \`${FINGERPRINT}\`"

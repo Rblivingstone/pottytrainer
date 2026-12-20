@@ -80,6 +80,13 @@ Prerequisites: a VPS with Docker (and the Compose plugin), and a domain you cont
 6. **Connect the app:** in the app open **⋮ → Settings**, enter
    `potty.example.com` and the same `API_TOKEN`, and tap **Save & test connection**.
 
+### Sharing with other caregivers
+
+Give each caregiver the server address and the `API_TOKEN`. Every phone that
+connects with them reads and writes the same log and gets the same forecast
+and alerts. To revoke access, change `API_TOKEN` in `.env`, run
+`docker compose up -d`, and enter the new token on the phones that should keep access.
+
 ### Updating
 
 ```bash

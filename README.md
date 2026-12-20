@@ -31,6 +31,26 @@ alerts you when a bowel movement is likely:
   own server. The app shows no probabilities or model details.
 - **Fallback** – if speech isn't available, a regular sounding notification is posted instead.
 
+## Sharing with other caregivers
+
+Everyone who installs the app and connects it to **the same server address
+and token** shares one log:
+
+- Entries from every phone go into the same database. The Recent list on each
+  phone shows everyone's entries, and anyone can delete a mistaken entry for everyone.
+- The model learns from everyone's entries, so all phones get the same forecast
+  chart and the same smart alerts.
+- Phones check for others' entries every 15 minutes in the background, and
+  about every minute while the app is open.
+- Right before a smart alert goes off, the phone re-checks with the server. If
+  someone else just logged a bowel movement, the alert is skipped. If the
+  server can't be reached, the alert goes off anyway.
+
+Scheduled reminders (the fixed times) are still set up separately on each phone.
+
+Anyone with the token can read and change the log, so share it only with
+people you trust (see `server/README.md` to change it).
+
 ## Privacy
 
 - **Self-hosted only.** The app talks to exactly one server: the one you run
@@ -73,6 +93,9 @@ On your Android phone (8.0+), download the latest APK:
 
 Tap the downloaded file and allow installing from your browser/Files app when
 prompted. A new release is published automatically every time `main` changes.
+Releases are signed with one permanent key, so opening a newer APK **updates**
+the app in place and keeps its data (see [RELEASING.md](RELEASING.md) for the
+one-time key setup).
 
 ## Building
 

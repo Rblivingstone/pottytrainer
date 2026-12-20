@@ -16,19 +16,38 @@ class AlarmReceiver : BroadcastReceiver() {
                     AnnouncementService.start(context)
                 }
             }
-            ForecastScheduler.ACTION_HIGH -> {
-                if (ForecastScheduler.onAlertFired(context, ForecastScheduler.ACTION_HIGH)) {
-                    AnnouncementService.start(context, context.getString(R.string.alert_high))
-                }
-                ForecastScheduler.reschedule(context)
-            }
-            ForecastScheduler.ACTION_LIKELY -> {
-                if (ForecastScheduler.onAlertFired(context, ForecastScheduler.ACTION_LIKELY)) {
-                    Notifications.postHeadsUp(context)
-                }
-                ForecastScheduler.reschedule(context)
+            ForecastScheduler.ACTION_HIGH, ForecastScheduler.ACTION_LIKELY -> {
+                // Someone else may have logged a bowel movement (or a meal) since
+                // our last sync: ask the server before alerting.
+                val action = intent.action!!
+                val result = goAsync()
+                Thread {
+                    try {
+                        onForecastAlarm(context.applicationContext, action)
+                    } finally {
+                        result.finish()
+                    }
+                }.start()
             }
         }
+    }
+
+    private fun onForecastAlarm(context: Context, action: String) {
+        val now = System.currentTimeMillis()
+        val fresh = SyncManager.quickForecast(context)
+        val refreshedAt = fresh?.let {
+            if (action == ForecastScheduler.ACTION_HIGH) it.highAlertAt else it.likelyAlertAt
+        }
+        val due = ForecastScheduler.stillDue(refreshed = fresh != null, refreshedAlertAt = refreshedAt, now = now)
+        if (due && ForecastScheduler.onAlertFired(context, action)) {
+            if (action == ForecastScheduler.ACTION_HIGH) {
+                AnnouncementService.start(context, context.getString(R.string.alert_high))
+            } else {
+                Notifications.postHeadsUp(context)
+            }
+        }
+        // Store the refreshed forecast (re-arming at the new times), or re-arm from the old one.
+        if (fresh != null) ForecastScheduler.apply(context, fresh) else ForecastScheduler.reschedule(context)
     }
 }
 
