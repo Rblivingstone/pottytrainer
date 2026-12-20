@@ -40,11 +40,23 @@ class AlertOut(BaseModel):
     probability_now: float
 
 
+class CurvePoint(BaseModel):
+    at: datetime
+    p: float
+
+
+class CurveOut(BaseModel):
+    """P(BM within `window_minutes` of each time), for the next 24 h."""
+    window_minutes: int
+    points: list[CurvePoint]
+
+
 class ForecastOut(BaseModel):
     generated_at: datetime
     model_ready: bool
     high: AlertOut    # audible: likely BM within ~15 min
     likely: AlertOut  # silent: likely BM within ~60 min
+    curve: CurveOut
 
 
 def _dt(ts: float) -> datetime:
@@ -132,8 +144,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 probability_now=round(d["probability_now"], 4),
             )
 
+        window = settings.likely_window_min
+        points = m.curve(model, events, now, settings.timezone, window_minutes=window)
+        curve = CurveOut(
+            window_minutes=window,
+            points=[CurvePoint(at=_dt(t), p=round(p, 4)) for t, p in points],
+        )
         return ForecastOut(generated_at=_dt(now), model_ready=model.ready,
-                           high=alert(f["high"]), likely=alert(f["likely"]))
+                           high=alert(f["high"]), likely=alert(f["likely"]), curve=curve)
 
     @app.get("/v1/model", dependencies=auth)
     def get_model() -> dict:

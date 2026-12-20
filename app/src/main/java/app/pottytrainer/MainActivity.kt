@@ -45,6 +45,14 @@ class MainActivity : Activity() {
     private lateinit var recentList: LinearLayout
     private lateinit var smartStatus: TextView
     private lateinit var eventLog: EventLog
+    private lateinit var forecastSection: View
+    private lateinit var forecastCaption: TextView
+    private lateinit var forecastChart: ForecastChartView
+
+    // Redraw when a sync delivers a new forecast (callbacks arrive on the main thread).
+    private val forecastListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
+        render()
+    }
 
     private val logButtons = mapOf(
         R.id.log_meal_small to EventType.MEAL_SMALL,
@@ -79,6 +87,9 @@ class MainActivity : Activity() {
         notifWarning = findViewById(R.id.notif_warning)
         recentList = findViewById(R.id.recent_list)
         smartStatus = findViewById(R.id.smart_status)
+        forecastSection = findViewById(R.id.forecast_section)
+        forecastCaption = findViewById(R.id.forecast_caption)
+        forecastChart = findViewById(R.id.forecast_chart)
 
         for ((id, type) in logButtons) {
             findViewById<Button>(id).setOnClickListener { logEvent(type) }
@@ -109,7 +120,13 @@ class MainActivity : Activity() {
         super.onResume()
         requestNotificationPermission(force = false)
         applyChanges()
+        ForecastScheduler.prefsFor(this).registerOnSharedPreferenceChangeListener(forecastListener)
         SyncJobService.requestSync(this)
+    }
+
+    override fun onPause() {
+        ForecastScheduler.prefsFor(this).unregisterOnSharedPreferenceChangeListener(forecastListener)
+        super.onPause()
     }
 
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
@@ -151,6 +168,15 @@ class MainActivity : Activity() {
             !ForecastScheduler.modelReady(this) -> getString(R.string.smart_learning)
             else -> getString(R.string.smart_on)
         }
+
+        forecastSection.visibility = if (config.isConfigured) View.VISIBLE else View.GONE
+        val window = ForecastScheduler.curveWindowMinutes(this)
+        forecastCaption.text = if (window == 60) getString(R.string.forecast_caption_hour)
+        else getString(R.string.forecast_caption_minutes, window)
+        forecastChart.setData(
+            ForecastScheduler.curve(this),
+            getString(if (ForecastScheduler.modelReady(this)) R.string.chart_waiting else R.string.chart_learning),
+        )
 
         recentList.removeAllViews()
         val today = java.time.LocalDate.now()

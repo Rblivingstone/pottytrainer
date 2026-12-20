@@ -98,6 +98,29 @@
             android:gravity="center_vertical"
             android:textAppearance="?android:attr/textAppearanceSmall" />
 
+        <LinearLayout
+            android:id="@+id/forecast_section"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
+
+            <TextView
+                style="@style/SectionHeader"
+                android:text="@string/forecast_header" />
+
+            <TextView
+                android:id="@+id/forecast_caption"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="4dp"
+                android:textAppearance="?android:attr/textAppearanceSmall" />
+
+            <app.pottytrainer.ForecastChartView
+                android:id="@+id/forecast_chart"
+                android:layout_width="match_parent"
+                android:layout_height="200dp" />
+        </LinearLayout>
+
         <TextView
             android:id="@+id/recent_header"
             style="@style/SectionHeader"

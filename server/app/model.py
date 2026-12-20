@@ -266,3 +266,20 @@ def forecast(model: Model, events: Sequence[Event], now: float, tz: ZoneInfo,
             "window_minutes": rule.window_minutes,
         }
     return out
+
+
+def curve(model: Model, events: Sequence[Event], now: float, tz: ZoneInfo,
+          window_minutes: int = 60, step_minutes: int = 10, horizon_hours: float = 24.0) -> list[tuple[float, float]]:
+    """
+    Rolling forecast for charting: for each future time t (every `step_minutes`
+    from now for `horizon_hours`), P(BM within `window_minutes` of t), assuming
+    nothing new is logged. Empty until the model is ready.
+    """
+    if not model.ready:
+        return []
+    k = window_minutes // 5
+    stride = max(1, step_minutes // 5)
+    steps = int(horizon_hours * 3600 // BIN_SECONDS)
+    times = now + BIN_SECONDS * np.arange(steps + k, dtype=float)
+    p = window_probabilities(model.hazard(times, events, tz), k)[: steps + 1]
+    return [(float(times[i]), float(p[i])) for i in range(0, len(p), stride)]

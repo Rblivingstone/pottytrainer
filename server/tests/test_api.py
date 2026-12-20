@@ -59,6 +59,7 @@ def test_validation(client):
 def test_forecast_lifecycle(client):
     f = client.get("/v1/forecast").json()
     assert f["model_ready"] is False and f["high"]["alert_at"] is None
+    assert f["curve"] == {"window_minutes": 60, "points": []}
 
     # Load 60 days of simulated history ending now.
     start = datetime.now(timezone.utc) - timedelta(days=61)
@@ -68,5 +69,7 @@ def test_forecast_lifecycle(client):
     assert f["model_ready"] is True
     assert f["high"]["window_minutes"] == 15 and f["likely"]["window_minutes"] == 60
     assert 0 <= f["likely"]["probability_now"] <= 1
+    pts = f["curve"]["points"]
+    assert len(pts) == 145 and pts[0]["p"] == pytest.approx(f["likely"]["probability_now"], abs=1e-3)
     info = client.get("/v1/model").json()
     assert info["ready"] and "food_peak_30m" in info["coefficients"]

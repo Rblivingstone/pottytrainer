@@ -4,6 +4,7 @@ import android.app.AlarmManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import org.json.JSONArray
 
 /**
  * Turns the server's forecast into local alarms. Notifications are generated
@@ -19,6 +20,8 @@ object ForecastScheduler {
     private const val FORECAST_MAX_AGE_MS = 26L * 3600 * 1000
 
     private val kinds = listOf(ACTION_HIGH to 10, ACTION_LIKELY to 11)
+    private const val KEY_CURVE = "curve"
+    private const val KEY_CURVE_WINDOW = "curve_window"
 
     fun apply(context: Context, f: Forecast) {
         val prefs = prefs(context)
@@ -27,8 +30,32 @@ object ForecastScheduler {
             .putBoolean("model_ready", f.modelReady)
             .putLong(ACTION_HIGH, f.highAlertAt ?: 0L)
             .putLong(ACTION_LIKELY, f.likelyAlertAt ?: 0L)
+            .putString(KEY_CURVE, encodeCurve(f.curve))
+            .putInt(KEY_CURVE_WINDOW, f.curveWindowMinutes)
             .apply()
         reschedule(context)
+    }
+
+    /** The last forecast curve (for the chart), or empty if none / stale. */
+    fun curve(context: Context): List<CurvePoint> {
+        val prefs = prefs(context)
+        if (System.currentTimeMillis() - prefs.getLong("generated_at", 0L) > FORECAST_MAX_AGE_MS) return emptyList()
+        val arr = JSONArray(prefs.getString(KEY_CURVE, "[]"))
+        return (0 until arr.length()).map {
+            val pt = arr.getJSONArray(it)
+            CurvePoint(pt.getLong(0), pt.getDouble(1).toFloat())
+        }
+    }
+
+    fun curveWindowMinutes(context: Context): Int = prefs(context).getInt(KEY_CURVE_WINDOW, 60)
+
+    /** Lets the UI redraw when a new forecast arrives. */
+    fun prefsFor(context: Context) = prefs(context)
+
+    private fun encodeCurve(points: List<CurvePoint>): String {
+        val arr = JSONArray()
+        points.forEach { arr.put(JSONArray().put(it.at).put(it.p.toDouble())) }
+        return arr.toString()
     }
 
     fun modelReady(context: Context): Boolean = prefs(context).getBoolean("model_ready", false)
@@ -55,7 +82,8 @@ object ForecastScheduler {
 
     /** A BM was just logged: the old forecast no longer applies until the next sync. */
     fun onBowelMovementLogged(context: Context) {
-        prefs(context).edit().putLong(ACTION_HIGH, 0L).putLong(ACTION_LIKELY, 0L).apply()
+        prefs(context).edit().putLong(ACTION_HIGH, 0L).putLong(ACTION_LIKELY, 0L)
+            .putString(KEY_CURVE, "[]").apply()
         kinds.forEach { cancel(context, it.first) }
     }
 

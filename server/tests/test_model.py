@@ -85,3 +85,16 @@ def test_calibrated_on_training_data():
     p = 1 / (1 + np.exp(-(Z @ model.coef)))
     # Logistic MLE matches the observed event count (up to the L2 shrinkage).
     assert p.sum() == pytest.approx(y.sum(), rel=0.05)
+
+
+def test_curve_matches_forecast_and_spans_24h():
+    events = simulate(days=60, seed=7)
+    model = m.train(events, TZ)
+    now = max(e.occurred_at for e in events) + 3600
+    pts = m.curve(model, events, now, TZ, window_minutes=60, step_minutes=10)
+    assert len(pts) == 24 * 6 + 1
+    assert pts[0][0] == now and pts[-1][0] == now + 24 * 3600
+    assert all(0.0 <= p <= 1.0 for _, p in pts)
+    f = m.forecast(model, events, now, TZ, {"r": m.AlertRule(0.8, 60)})["r"]
+    assert pts[0][1] == pytest.approx(f["probability_now"])
+    assert m.curve(m.Model(ready=False, n_bowel_movements=0), events, now, TZ) == []

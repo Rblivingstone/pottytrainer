@@ -9,6 +9,8 @@ import java.time.OffsetDateTime
 
 class HttpException(val code: Int, message: String) : IOException("HTTP $code: $message")
 
+data class CurvePoint(val at: Long, val p: Float)
+
 data class Forecast(
     val generatedAt: Long,
     val modelReady: Boolean,
@@ -16,6 +18,9 @@ data class Forecast(
     val highAlertAt: Long?,
     /** When to show the silent heads-up (likely BM within ~60 min), or null. */
     val likelyAlertAt: Long?,
+    /** P(BM within [curveWindowMinutes] of each time) over the next 24 h; empty until ready. */
+    val curve: List<CurvePoint> = emptyList(),
+    val curveWindowMinutes: Int = 60,
 )
 
 /** Minimal HTTPS client for the self-hosted API, using only framework classes. */
@@ -39,11 +44,19 @@ class ApiClient(private val baseUrl: String, private val token: String) {
             if (alert.isNull("alert_at")) return null
             return parseTime(alert.getString("alert_at"))
         }
+        val curveObj = o.optJSONObject("curve")
+        val pts = curveObj?.optJSONArray("points")
+        val curve = (0 until (pts?.length() ?: 0)).map { i ->
+            val pt = pts!!.getJSONObject(i)
+            CurvePoint(parseTime(pt.getString("at")), pt.getDouble("p").toFloat())
+        }
         return Forecast(
             generatedAt = parseTime(o.getString("generated_at")),
             modelReady = o.optBoolean("model_ready"),
             highAlertAt = at("high"),
             likelyAlertAt = at("likely"),
+            curve = curve,
+            curveWindowMinutes = curveObj?.optInt("window_minutes", 60) ?: 60,
         )
     }
 

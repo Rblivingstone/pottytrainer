@@ -87,4 +87,13 @@
     <string name="server_ok">Connected. Smart alerts are on.</string>
     <string name="server_bad_token">The server rejected the access token.</string>
     <string name="server_error">Couldn\'t connect: %1$s</string>
+
+    <!-- Forecast chart -->
+    <string name="forecast_header">Next 24 hours</string>
+    <string name="forecast_caption_hour">Chance of a bowel movement within the hour, if nothing new is logged.</string>
+    <string name="forecast_caption_minutes">Chance of a bowel movement within %1$d minutes, if nothing new is logged.</string>
+    <string name="chart_now">Now</string>
+    <string name="chart_learning">Not enough data yet</string>
+    <string name="chart_waiting">Waiting for the forecast…</string>
+    <string name="chart_description">Forecast chart. Highest chance around %1$s, %2$d percent.</string>
 </resources>
