@@ -86,3 +86,20 @@ shows **Update**. The schedule, server settings and unsent entries are kept.
 The first signed release is the exception. Phones with an earlier build, which
 was signed with a throwaway key, must uninstall it once before installing the
 signed version. After that, updates install over the top.
+
+## Troubleshooting
+
+The **Set up release signing** step in the Actions run tells you what's wrong:
+
+- *"SIGNING_KEYSTORE_BASE64 is not valid base64"* means the secret isn't the
+  contents of `keystore.b64`. Spaces and line breaks from copying are fine,
+  but anything else (a file path, a shell prompt, part of the text) isn't.
+  Re-create `keystore.b64` and paste it again. Copying the file into the
+  secret with the GitHub CLI (`gh secret set ... < keystore.b64`) avoids
+  copy-paste problems entirely.
+- *"Couldn't open the signing key"* means the secret decodes, but either it
+  isn't the `.jks` file or `SIGNING_KEYSTORE_PASSWORD` doesn't match the
+  password you chose when creating it.
+
+After fixing a secret, re-run the workflow: in the **Actions** tab, choose
+**Run workflow** on `main`.

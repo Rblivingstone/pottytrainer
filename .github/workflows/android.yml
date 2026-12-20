@@ -42,7 +42,29 @@ jobs:
         run: |
           echo "VERSION_CODE=$((GITHUB_RUN_NUMBER + 100))" >> "$GITHUB_ENV"
           if [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PASSWORD" ]; then
-            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            # Tolerate spaces/line breaks picked up when copying the secret,
+            # URL-safe base64 and a dropped "=" padding.
+            B64=$(printf '%s' "$KEYSTORE_B64" | tr -d ' \t\r\n' | tr -- '-_' '+/')
+            # Drop stray characters picked up when copying (e.g. zsh's "%"
+            # end-of-output marker); keytool below rejects a damaged key.
+            DROPPED=$(printf '%s' "$B64" | tr -d 'A-Za-z0-9+/=' | wc -c)
+            if [ "$DROPPED" -gt 0 ]; then
+              echo "::warning::Ignored $DROPPED non-base64 character(s) in SIGNING_KEYSTORE_BASE64."
+              B64=$(printf '%s' "$B64" | tr -cd 'A-Za-z0-9+/=')
+            fi
+            B64=$(printf '%s' "$B64" | sed 's/=*$//')
+            while [ $(( ${#B64} % 4 )) -ne 0 ]; do B64="$B64="; done
+            if ! printf '%s' "$B64" | base64 -d > "$RUNNER_TEMP/release.jks" 2>/dev/null; then
+              # Describe the secret without revealing it.
+              STRIPPED=$(printf '%s' "$KEYSTORE_B64" | tr -d ' \t\r\n')
+              BAD=$(printf '%s' "$STRIPPED" | tr -d 'A-Za-z0-9+/=_-' | wc -c)
+              echo "::error::SIGNING_KEYSTORE_BASE64 is not valid base64 (${#STRIPPED} characters after removing whitespace, $BAD of them not base64). Re-create it with 'base64 -w0' and paste the whole line (see RELEASING.md)."
+              exit 1
+            fi
+            if ! keytool -list -keystore "$RUNNER_TEMP/release.jks" -storepass "$KEYSTORE_PASSWORD" > /dev/null 2>&1; then
+              echo "::error::Couldn't open the signing key: SIGNING_KEYSTORE_BASE64 isn't a keystore, or SIGNING_KEYSTORE_PASSWORD is wrong (see RELEASING.md)."
+              exit 1
+            fi
             echo "SIGNING_KEYSTORE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
             echo "Release signing key configured."
           else
