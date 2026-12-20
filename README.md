@@ -93,6 +93,9 @@ On your Android phone (8.0+), download the latest APK:
 
 Tap the downloaded file and allow installing from your browser/Files app when
 prompted. A new release is published automatically every time `main` changes.
+Releases are signed with one permanent key, so opening a newer APK **updates**
+the app in place and keeps its data (see [RELEASING.md](RELEASING.md) for the
+one-time key setup).
 
 ## Building
 
