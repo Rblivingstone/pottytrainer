@@ -1,0 +1,37 @@
+# Potty Trainer API + automatic HTTPS (Let's Encrypt) via Caddy.
+#   1. Point a DNS A/AAAA record for your subdomain at this VPS.
+#   2. cp .env.example .env   and fill it in.
+#   3. docker compose up -d --build
+services:
+  api:
+    build: .
+    env_file: .env
+    environment:
+      DB_PATH: /data/pottytrainer.db
+    volumes:
+      - api_data:/data
+    # Only reachable from this machine; Caddy (or your own reverse proxy) fronts it.
+    ports:
+      - "127.0.0.1:8000:8000"
+    restart: unless-stopped
+
+  caddy:
+    image: caddy:2
+    depends_on:
+      - api
+    environment:
+      DOMAIN: ${DOMAIN:?Set DOMAIN in .env}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    restart: unless-stopped
+
+volumes:
+  api_data:
+  caddy_data:
+  caddy_config:

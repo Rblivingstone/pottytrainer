@@ -12,9 +12,12 @@ object Notifications {
     const val CHANNEL_SPOKEN = "spoken_reminder"
     /** Loud fallback channel, used only when speech is unavailable. */
     const val CHANNEL_FALLBACK = "fallback_reminder"
+    /** Silent heads-up that a bowel movement is likely within the hour. */
+    const val CHANNEL_HEADS_UP = "heads_up"
 
     const val ID_ANNOUNCEMENT = 1001
     const val ID_FALLBACK = 1002
+    const val ID_HEADS_UP = 1003
 
     fun ensureChannels(context: Context) {
         val nm = context.getSystemService(NotificationManager::class.java)
@@ -32,9 +35,16 @@ object Notifications {
                 NotificationManager.IMPORTANCE_HIGH,
             ).apply { description = context.getString(R.string.channel_fallback_desc) }
         )
+        nm.createNotificationChannel(
+            NotificationChannel(
+                CHANNEL_HEADS_UP,
+                context.getString(R.string.channel_heads_up),
+                NotificationManager.IMPORTANCE_LOW, // shown, but never makes a sound
+            ).apply { description = context.getString(R.string.channel_heads_up_desc) }
+        )
     }
 
-    fun build(context: Context, channel: String): Notification {
+    fun build(context: Context, channel: String, text: String = context.getString(R.string.announcement)): Notification {
         ensureChannels(context)
         val open = PendingIntent.getActivity(
             context, 0,
@@ -44,7 +54,8 @@ object Notifications {
         return Notification.Builder(context, channel)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(context.getString(R.string.app_name))
-            .setContentText(context.getString(R.string.announcement))
+            .setContentText(text)
+            .setStyle(Notification.BigTextStyle().bigText(text))
             .setCategory(Notification.CATEGORY_REMINDER)
             .setContentIntent(open)
             .setAutoCancel(true)
@@ -53,8 +64,16 @@ object Notifications {
     }
 
     /** Posts a regular (sounding) notification when we can't speak. */
-    fun postFallback(context: Context) {
+    fun postFallback(context: Context, text: String = context.getString(R.string.announcement)) {
         val nm = context.getSystemService(NotificationManager::class.java)
-        runCatching { nm.notify(ID_FALLBACK, build(context, CHANNEL_FALLBACK)) }
+        runCatching { nm.notify(ID_FALLBACK, build(context, CHANNEL_FALLBACK, text)) }
+    }
+
+    /** Silent notification: a bowel movement is likely within the next hour. */
+    fun postHeadsUp(context: Context) {
+        val nm = context.getSystemService(NotificationManager::class.java)
+        runCatching {
+            nm.notify(ID_HEADS_UP, build(context, CHANNEL_HEADS_UP, context.getString(R.string.alert_likely)))
+        }
     }
 }

@@ -66,6 +66,73 @@
         </LinearLayout>
 
         <TextView
+            style="@style/SectionHeader"
+            android:text="@string/log_header" />
+
+        <LinearLayout style="@style/LogRow">
+            <Button android:id="@+id/log_meal_small" style="@style/LogButton" android:text="@string/log_meal_small" />
+            <Button android:id="@+id/log_meal_medium" style="@style/LogButton" android:text="@string/log_meal_medium" />
+            <Button android:id="@+id/log_meal_large" style="@style/LogButton" android:text="@string/log_meal_large" />
+        </LinearLayout>
+
+        <LinearLayout style="@style/LogRow">
+            <Button android:id="@+id/log_snack" style="@style/LogButton" android:text="@string/log_snack" />
+            <Button android:id="@+id/log_drink" style="@style/LogButton" android:text="@string/log_drink" />
+        </LinearLayout>
+
+        <Button
+            android:id="@+id/log_bm"
+            android:layout_width="match_parent"
+            android:layout_height="64dp"
+            android:layout_marginTop="4dp"
+            android:backgroundTint="@color/accent"
+            android:text="@string/log_bm"
+            android:textAppearance="?android:attr/textAppearanceMedium" />
+
+        <TextView
+            android:id="@+id/smart_status"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:minHeight="32dp"
+            android:gravity="center_vertical"
+            android:textAppearance="?android:attr/textAppearanceSmall" />
+
+        <LinearLayout
+            android:id="@+id/forecast_section"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
+
+            <TextView
+                style="@style/SectionHeader"
+                android:text="@string/forecast_header" />
+
+            <TextView
+                android:id="@+id/forecast_caption"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="4dp"
+                android:textAppearance="?android:attr/textAppearanceSmall" />
+
+            <app.pottytrainer.ForecastChartView
+                android:id="@+id/forecast_chart"
+                android:layout_width="match_parent"
+                android:layout_height="200dp" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/recent_header"
+            style="@style/SectionHeader"
+            android:text="@string/recent_header" />
+
+        <LinearLayout
+            android:id="@+id/recent_list"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical" />
+
+        <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="24dp"

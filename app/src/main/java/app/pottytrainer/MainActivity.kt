@@ -12,6 +12,8 @@ import android.os.Bundle
 import android.provider.Settings
 import android.text.format.DateFormat
 import android.view.LayoutInflater
+import android.view.Menu
+import android.view.MenuItem
 import android.view.View
 import android.widget.Button
 import android.widget.CheckBox
@@ -40,6 +42,26 @@ class MainActivity : Activity() {
     private lateinit var emptyText: TextView
     private lateinit var exactWarning: View
     private lateinit var notifWarning: View
+    private lateinit var recentList: LinearLayout
+    private lateinit var smartStatus: TextView
+    private lateinit var eventLog: EventLog
+    private lateinit var forecastSection: View
+    private lateinit var forecastCaption: TextView
+    private lateinit var forecastChart: ForecastChartView
+
+    // Redraw when a sync delivers a new forecast (callbacks arrive on the main thread).
+    private val forecastListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
+        render()
+    }
+
+    private val logButtons = mapOf(
+        R.id.log_meal_small to EventType.MEAL_SMALL,
+        R.id.log_meal_medium to EventType.MEAL_MEDIUM,
+        R.id.log_meal_large to EventType.MEAL_LARGE,
+        R.id.log_snack to EventType.SNACK,
+        R.id.log_drink to EventType.DRINK,
+        R.id.log_bm to EventType.BOWEL_MOVEMENT,
+    )
 
     private val locale: Locale get() = Locale.getDefault()
 
@@ -54,6 +76,7 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
         store = ScheduleStore(this)
+        eventLog = EventLog(this)
         Notifications.ensureChannels(this)
 
         masterSwitch = findViewById(R.id.master_switch)
@@ -62,6 +85,18 @@ class MainActivity : Activity() {
         emptyText = findViewById(R.id.empty_text)
         exactWarning = findViewById(R.id.exact_warning)
         notifWarning = findViewById(R.id.notif_warning)
+        recentList = findViewById(R.id.recent_list)
+        smartStatus = findViewById(R.id.smart_status)
+        forecastSection = findViewById(R.id.forecast_section)
+        forecastCaption = findViewById(R.id.forecast_caption)
+        forecastChart = findViewById(R.id.forecast_chart)
+
+        for ((id, type) in logButtons) {
+            findViewById<Button>(id).setOnClickListener { logEvent(type) }
+        }
+        smartStatus.setOnClickListener {
+            if (!ServerConfig(this).isConfigured) startActivity(Intent(this, SettingsActivity::class.java))
+        }
 
         masterSwitch.setOnCheckedChangeListener { _, checked ->
             if (store.masterEnabled != checked) {
@@ -85,6 +120,83 @@ class MainActivity : Activity() {
         super.onResume()
         requestNotificationPermission(force = false)
         applyChanges()
+        ForecastScheduler.prefsFor(this).registerOnSharedPreferenceChangeListener(forecastListener)
+        SyncJobService.requestSync(this)
+    }
+
+    override fun onPause() {
+        ForecastScheduler.prefsFor(this).unregisterOnSharedPreferenceChangeListener(forecastListener)
+        super.onPause()
+    }
+
+    override fun onCreateOptionsMenu(menu: Menu): Boolean {
+        menuInflater.inflate(R.menu.main, menu)
+        return true
+    }
+
+    override fun onOptionsItemSelected(item: MenuItem): Boolean {
+        if (item.itemId == R.id.menu_settings) {
+            startActivity(Intent(this, SettingsActivity::class.java))
+            return true
+        }
+        return super.onOptionsItemSelected(item)
+    }
+
+    private fun logEvent(type: EventType) {
+        val e = eventLog.log(type)
+        if (type == EventType.BOWEL_MOVEMENT) ForecastScheduler.onBowelMovementLogged(this)
+        SyncJobService.requestSync(this)
+        Toast.makeText(
+            this, getString(R.string.logged, getString(type.labelRes), formatMillis(e.occurredAt)), Toast.LENGTH_SHORT,
+        ).show()
+        render()
+    }
+
+    private fun formatMillis(ms: Long): String {
+        val t = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault())
+        return formatTime(t.hour, t.minute)
+    }
+
+    private fun renderLog() {
+        val config = ServerConfig(this)
+        val pending = eventLog.pending().size
+        smartStatus.text = when {
+            !config.isConfigured -> getString(R.string.smart_not_configured)
+            ServerStatus.unauthorized(this) -> getString(R.string.smart_bad_token)
+            pending > 0 -> resources.getQuantityString(R.plurals.smart_pending, pending, pending)
+            !ServerStatus.lastOk(this) -> getString(R.string.smart_offline)
+            !ForecastScheduler.modelReady(this) -> getString(R.string.smart_learning)
+            else -> getString(R.string.smart_on)
+        }
+
+        forecastSection.visibility = if (config.isConfigured) View.VISIBLE else View.GONE
+        val window = ForecastScheduler.curveWindowMinutes(this)
+        forecastCaption.text = if (window == 60) getString(R.string.forecast_caption_hour)
+        else getString(R.string.forecast_caption_minutes, window)
+        forecastChart.setData(
+            ForecastScheduler.curve(this),
+            getString(if (ForecastScheduler.modelReady(this)) R.string.chart_waiting else R.string.chart_learning),
+        )
+
+        recentList.removeAllViews()
+        val today = java.time.LocalDate.now()
+        val inflater = LayoutInflater.from(this)
+        for (e in eventLog.recent().sortedByDescending { it.occurredAt }.take(RECENT_COUNT)) {
+            val row = inflater.inflate(R.layout.item_event, recentList, false)
+            val date = Instant.ofEpochMilli(e.occurredAt).atZone(ZoneId.systemDefault())
+            val dayPrefix = if (date.toLocalDate() == today) "" else
+                date.dayOfWeek.getDisplayName(TextStyle.SHORT, locale) + " "
+            row.findViewById<TextView>(R.id.event_label).setText(e.type.labelRes)
+            row.findViewById<TextView>(R.id.event_time).text = dayPrefix + formatMillis(e.occurredAt)
+            row.findViewById<ImageButton>(R.id.event_delete).setOnClickListener {
+                eventLog.delete(e.id)
+                SyncJobService.requestSync(this)
+                render()
+            }
+            recentList.addView(row)
+        }
+        findViewById<View>(R.id.recent_header).visibility =
+            if (recentList.childCount > 0) View.VISIBLE else View.GONE
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
@@ -115,10 +227,12 @@ class MainActivity : Activity() {
     /** Persist-side effects: re-arm the alarm and redraw. */
     private fun applyChanges() {
         ReminderScheduler.reschedule(this)
+        ForecastScheduler.reschedule(this)
         render()
     }
 
     private fun render() {
+        renderLog()
         masterSwitch.isChecked = store.masterEnabled
         exactWarning.visibility = if (ReminderScheduler.canScheduleExact(this)) View.GONE else View.VISIBLE
         notifWarning.visibility = if (hasNotificationPermission()) View.GONE else View.VISIBLE
@@ -278,6 +392,7 @@ class MainActivity : Activity() {
 
     private companion object {
         const val DEFAULT_EVERY = 60
+        const val RECENT_COUNT = 8
     }
 
     private fun toast(res: Int) = Toast.makeText(this, res, Toast.LENGTH_SHORT).show()

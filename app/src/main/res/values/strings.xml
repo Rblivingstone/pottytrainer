@@ -14,7 +14,7 @@
     <string name="test_announcement">Test announcement</string>
     <string name="delete">Delete</string>
     <string name="save">Save</string>
-    <string name="privacy_note">Private by design: this app has no internet permission, no accounts, no analytics and no ads. Your schedule never leaves this phone. Speech uses your phone\'s offline text-to-speech voice.</string>
+    <string name="privacy_note">Private by design: no accounts, analytics or ads. The app only ever talks to the server you set up yourself, over HTTPS. Scheduled reminders work fully offline, and speech uses your phone\'s offline text-to-speech voice.</string>
 
     <string name="exact_warning">Allow \"Alarms &amp; reminders\" so reminders play exactly on time.</string>
     <string name="notif_warning">Allow notifications so you can see reminders and so the app can speak reliably in the background.</string>
@@ -43,4 +43,57 @@
     <string name="channel_spoken_desc">Shown while a potty break reminder is spoken aloud.</string>
     <string name="channel_fallback">Reminder alerts</string>
     <string name="channel_fallback_desc">Used only if the reminder can\'t be spoken (e.g. no text-to-speech voice installed).</string>
+
+    <!-- Logging -->
+    <string name="log_header">Log</string>
+    <string name="log_meal_small">Small meal</string>
+    <string name="log_meal_medium">Medium meal</string>
+    <string name="log_meal_large">Large meal</string>
+    <string name="log_snack">Snack</string>
+    <string name="log_drink">Drink</string>
+    <string name="log_bm">Bowel movement</string>
+    <string name="logged">Logged %1$s at %2$s</string>
+    <string name="recent_header">Recent</string>
+
+    <!-- Smart alerts status (no mechanics shown) -->
+    <string name="smart_not_configured">Smart alerts are off. Tap to connect your server.</string>
+    <string name="smart_bad_token">Smart alerts: the server rejected the access token. Check Settings.</string>
+    <plurals name="smart_pending">
+        <item quantity="one">%d entry waiting to sync.</item>
+        <item quantity="other">%d entries waiting to sync.</item>
+    </plurals>
+    <string name="smart_offline">Smart alerts: can\'t reach your server right now.</string>
+    <string name="smart_learning">Smart alerts are learning. Keep logging meals and bowel movements.</string>
+    <string name="smart_on">Smart alerts are on.</string>
+
+    <!-- Forecast alerts -->
+    <string name="alert_high">High chance of a bowel movement in the next 15 minutes</string>
+    <string name="alert_likely">A bowel movement is likely within the next hour</string>
+    <string name="channel_heads_up">Heads-up</string>
+    <string name="channel_heads_up_desc">Silent notice that a bowel movement is likely within the hour.</string>
+
+    <!-- Settings -->
+    <string name="settings">Settings</string>
+    <string name="server_header">Your server</string>
+    <string name="server_help">Smart alerts use your own Potty Trainer server. Enter its address (for example potty.example.com) and the access token you set on the server.</string>
+    <string name="server_url_hint">potty.example.com</string>
+    <string name="server_token_hint">Access token</string>
+    <string name="server_save">Save</string>
+    <string name="server_test">Save &amp; test connection</string>
+    <string name="server_invalid_url">Enter a valid https:// address.</string>
+    <string name="server_cleared">Server removed. Smart alerts are off.</string>
+    <string name="server_saved">Saved.</string>
+    <string name="server_testing">Connecting…</string>
+    <string name="server_ok">Connected. Smart alerts are on.</string>
+    <string name="server_bad_token">The server rejected the access token.</string>
+    <string name="server_error">Couldn\'t connect: %1$s</string>
+
+    <!-- Forecast chart -->
+    <string name="forecast_header">Next 24 hours</string>
+    <string name="forecast_caption_hour">Chance of a bowel movement within the hour, if nothing new is logged.</string>
+    <string name="forecast_caption_minutes">Chance of a bowel movement within %1$d minutes, if nothing new is logged.</string>
+    <string name="chart_now">Now</string>
+    <string name="chart_learning">Not enough data yet</string>
+    <string name="chart_waiting">Waiting for the forecast…</string>
+    <string name="chart_description">Forecast chart. Highest chance around %1$s, %2$d percent.</string>
 </resources>

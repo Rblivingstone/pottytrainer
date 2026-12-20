@@ -4,6 +4,14 @@ A tiny, privacy-first Android app for potty training. Set a schedule and the
 phone will say **"It is time for a potty break"** out loud at each scheduled
 time — whether or not the app is open, and even after a reboot.
 
+Optionally, connect it to your **own server** (see [`server/`](server/README.md)).
+With one tap you can then log meals (small, medium or large), snacks, drinks
+and bowel movements. The server learns your child's pattern and the phone
+alerts you when a bowel movement is likely:
+
+- **High chance within 15 minutes** → spoken "It is time for a potty break" + notification
+- **Likely within the hour** → silent notification
+
 ## Features
 
 - **Flexible schedule** – add a single time, or a repeating interval
@@ -16,12 +24,22 @@ time — whether or not the app is open, and even after a reboot.
   stream (controlled by alarm volume) and briefly ducks other audio.
 - **Survives reboots, updates, clock and time-zone changes.**
 - **Test button** to hear the announcement immediately.
+- **One-tap logging** of meals, snacks, drinks and bowel movements. Logging
+  works offline and syncs when your server is reachable. A recent-entries list
+  lets you delete mistakes.
+- **Smart alerts** from a model trained on your own data, running on your
+  own server. The app shows no probabilities or model details.
 - **Fallback** – if speech isn't available, a regular sounding notification is posted instead.
 
 ## Privacy
 
-- **No internet permission.** The manifest explicitly removes `INTERNET` and
-  `ACCESS_NETWORK_STATE`, and CI fails if either ever appears in the APK.
+- **Self-hosted only.** The app talks to exactly one server: the one you run
+  yourself and enter in Settings. HTTPS is enforced (plain HTTP is refused)
+  and requests are authenticated with your own token. Without a server
+  configured, it never uses the network at all. CI fails if the APK ever asks
+  for a permission beyond the expected list.
+- **No push services.** Alerts are scheduled on the phone from the server's
+  forecast, so nothing goes through Google/Firebase.
 - **No third-party libraries** – only the Android framework and the Kotlin
   standard library ship in the app (JUnit is used for tests only).
 - **No accounts, analytics, ads or crash reporting.**
@@ -41,10 +59,20 @@ time — whether or not the app is open, and even after a reboot.
 | `RECEIVE_BOOT_COMPLETED` | Re-arm the schedule after a reboot |
 | `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_MEDIA_PLAYBACK`, `WAKE_LOCK` | Keep the phone awake for the few seconds it takes to speak |
 | `POST_NOTIFICATIONS` | Show the reminder notification (Android 13+) |
+| `INTERNET`, `ACCESS_NETWORK_STATE` | Sync with *your* server, waiting until a connection is available |
 
 > Note: Google Play restricts `USE_EXACT_ALARM` to alarm/clock-style apps. If
 > you publish on Play and that's a problem, remove it — the app already
 > falls back to asking for the "Alarms & reminders" permission.
+
+## Install
+
+On your Android phone (8.0+), download the latest APK:
+
+**https://github.com/Rblivingstone/pottytrainer/releases/latest/download/PottyTrainer.apk**
+
+Tap the downloaded file and allow installing from your browser/Files app when
+prompted. A new release is published automatically every time `main` changes.
 
 ## Building
 
