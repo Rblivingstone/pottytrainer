@@ -20,7 +20,7 @@ import android.util.Log
 import java.util.Locale
 
 /**
- * Short-lived foreground service that says "It is time for a potty break" out
+ * Short-lived foreground service that says "I need to go potty" out
  * loud using the on-device text-to-speech engine, then stops itself.
  *
  * Audio is played on the ALARM stream so it is heard even when media volume is
@@ -156,7 +156,7 @@ class AnnouncementService : Service(), TextToSpeech.OnInitListener {
         private const val EXTRA_TEXT = "notification_text"
 
         /**
-         * Says "It is time for a potty break" out loud. [notificationText]
+         * Says "I need to go potty" out loud. [notificationText]
          * optionally replaces the text of the accompanying notification.
          */
         fun start(context: Context, notificationText: String? = null) {

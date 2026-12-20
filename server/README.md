@@ -2,13 +2,12 @@
 
 A small self-hosted API for the Potty Trainer Android app. It stores the meals,
 snacks, drinks and bowel movements you log, learns your child's pattern, and
-tells the app when to alert you. Built with FastAPI + SQLite, shipped as Docker,
-with automatic HTTPS via Caddy.
+tells the app when to alert you. Built with FastAPI + SQLite and shipped as Docker, it
+works behind your existing web server or with the bundled Caddy for automatic HTTPS.
 
 ## Deploy on your VPS
 
-Prerequisites: a VPS with Docker (and the Compose plugin), ports 80 and 443
-open, and a domain you control.
+Prerequisites: a VPS with Docker (and the Compose plugin), and a domain you control.
 
 1. **DNS:** create an `A` (and/or `AAAA`) record for a subdomain, e.g.
    `potty.example.com`, pointing to the VPS's IP address.
@@ -33,32 +32,53 @@ open, and a domain you control.
    openssl rand -hex 32
    ```
 
-   Edit `.env`: set `DOMAIN` to your subdomain, paste the random string from
-   the previous command as `API_TOKEN`, and set `TIMEZONE` (e.g. `Europe/London`).
+   Edit `.env`: paste the random string as `API_TOKEN` and set `TIMEZONE`
+   (e.g. `Europe/London`). If port 8000 is already in use on the server,
+   set `API_PORT` to a free port, e.g. `8050`.
 
-4. **Start it:**
+4. **Start the API:**
 
    ```bash
    docker compose up -d --build
    ```
 
-   Caddy obtains a Let's Encrypt certificate automatically on first start.
-   Check it works (should print `{"ok":true}`):
+   It listens only on `127.0.0.1:API_PORT`. Check it (use your `API_PORT`):
+
+   ```bash
+   curl http://127.0.0.1:8000/healthz
+   ```
+
+5. **Put your subdomain in front of it with HTTPS.** Pick the option that matches the server.
+
+   **The server already runs a web server** (ports 80/443 are taken). Add the
+   subdomain to it. For Caddy, add this to its Caddyfile (usually
+   `/etc/caddy/Caddyfile`), then run `sudo systemctl reload caddy`:
+
+   ```
+   potty.example.com {
+   	reverse_proxy 127.0.0.1:8000
+   }
+   ```
+
+   For nginx, proxy the subdomain to `http://127.0.0.1:8000` (set the `Host`,
+   `X-Forwarded-For` and `X-Forwarded-Proto` headers), then get a certificate
+   with `certbot --nginx -d potty.example.com`.
+
+   **Nothing else runs on the server.** Set `DOMAIN` in `.env` and start the
+   bundled Caddy as well. It gets a Let's Encrypt certificate automatically:
+
+   ```bash
+   docker compose --profile caddy up -d --build
+   ```
+
+   Either way, check it works from anywhere (should print `{"ok":true}`):
 
    ```bash
    curl https://potty.example.com/healthz
    ```
 
-5. **Connect the app:** in the app open **⋮ → Settings**, enter
+6. **Connect the app:** in the app open **⋮ → Settings**, enter
    `potty.example.com` and the same `API_TOKEN`, and tap **Save & test connection**.
-
-### Already running nginx/Traefik/Caddy on the VPS?
-
-Start only the API, which listens on `127.0.0.1:8000`, and proxy your subdomain to it:
-
-```bash
-docker compose up -d --build api
-```
 
 ### Updating
 
@@ -69,6 +89,8 @@ git pull
 ```bash
 docker compose up -d --build
 ```
+
+Add `--profile caddy` before `up` if you use the bundled Caddy.
 
 ### Backups
 
@@ -102,7 +124,7 @@ From those it computes, looking ahead from now and assuming nothing new is logge
 
 | Alert | Rule (defaults, configurable in `.env`) | On the phone |
 | --- | --- | --- |
-| High | P(bowel movement within **15 min**) ≥ **95%** | Spoken "It is time for a potty break" + notification "High chance of a bowel movement in the next 15 minutes" |
+| High | P(bowel movement within **15 min**) ≥ **95%** | Spoken "I need to go potty" + notification "High chance of a bowel movement in the next 15 minutes" |
 | Likely | P(bowel movement within **60 min**) ≥ **80%** | Silent notification |
 
 The model is refit automatically whenever data changes (it takes well under a

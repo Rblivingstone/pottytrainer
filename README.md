@@ -1,7 +1,7 @@
 # Potty Trainer
 
 A tiny, privacy-first Android app for potty training. Set a schedule and the
-phone will say **"It is time for a potty break"** out loud at each scheduled
+phone will say **"I need to go potty"** out loud at each scheduled
 time — whether or not the app is open, and even after a reboot.
 
 Optionally, connect it to your **own server** (see [`server/`](server/README.md)).
@@ -9,7 +9,7 @@ With one tap you can then log meals (small, medium or large), snacks, drinks
 and bowel movements. The server learns your child's pattern and the phone
 alerts you when a bowel movement is likely:
 
-- **High chance within 15 minutes** → spoken "It is time for a potty break" + notification
+- **High chance within 15 minutes** → spoken "I need to go potty" + notification
 - **Likely within the hour** → silent notification
 
 ## Features
