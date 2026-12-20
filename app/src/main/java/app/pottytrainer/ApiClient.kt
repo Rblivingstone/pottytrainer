@@ -24,7 +24,11 @@ data class Forecast(
 )
 
 /** Minimal HTTPS client for the self-hosted API, using only framework classes. */
-class ApiClient(private val baseUrl: String, private val token: String) {
+class ApiClient(
+    private val baseUrl: String,
+    private val token: String,
+    private val timeoutMs: Int = 15_000,
+) {
 
     fun putEvent(id: String, type: EventType, occurredAt: Long) {
         val body = JSONObject()
@@ -35,6 +39,17 @@ class ApiClient(private val baseUrl: String, private val token: String) {
 
     fun deleteEvent(id: String) {
         request("DELETE", "/v1/events/$id", null)
+    }
+
+    /** Everyone's events since [since] (epoch ms), newest first. */
+    fun listEvents(since: Long, limit: Int = 2000): List<LoggedEvent> {
+        val sinceIso = java.net.URLEncoder.encode(Instant.ofEpochMilli(since).toString(), "UTF-8")
+        val arr = org.json.JSONArray(request("GET", "/v1/events?since=$sinceIso&limit=$limit", null))
+        return (0 until arr.length()).mapNotNull { i ->
+            val o = arr.getJSONObject(i)
+            val type = EventType.fromApi(o.getString("type")) ?: return@mapNotNull null
+            LoggedEvent(o.getString("id"), type, parseTime(o.getString("occurred_at")), synced = true)
+        }
     }
 
     fun forecast(): Forecast {
@@ -64,8 +79,8 @@ class ApiClient(private val baseUrl: String, private val token: String) {
         val conn = URL(baseUrl + path).openConnection() as HttpURLConnection
         try {
             conn.requestMethod = method
-            conn.connectTimeout = TIMEOUT_MS
-            conn.readTimeout = TIMEOUT_MS
+            conn.connectTimeout = timeoutMs
+            conn.readTimeout = timeoutMs
             conn.instanceFollowRedirects = false
             conn.setRequestProperty("Authorization", "Bearer $token")
             conn.setRequestProperty("Accept", "application/json")
@@ -85,7 +100,6 @@ class ApiClient(private val baseUrl: String, private val token: String) {
     }
 
     companion object {
-        private const val TIMEOUT_MS = 15_000
         fun parseTime(s: String): Long = OffsetDateTime.parse(s).toInstant().toEpochMilli()
     }
 }

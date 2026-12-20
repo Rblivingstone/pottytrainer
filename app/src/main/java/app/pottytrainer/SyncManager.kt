@@ -35,6 +35,8 @@ object SyncManager {
                 }
                 log.markSent(op)
             }
+            // Pull everyone's entries so all phones show the same log.
+            log.replaceServerEvents(api.listEvents(System.currentTimeMillis() - EventLog.WINDOW_MS))
             ForecastScheduler.apply(context, api.forecast())
             ServerStatus.record(context, ok = true)
             return true
@@ -47,6 +49,21 @@ object SyncManager {
             ServerStatus.record(context, ok = false)
             return false
         }
+    }
+}
+
+/**
+ * Fetches the latest forecast with short timeouts, for re-checking an alert
+ * right before it goes off. Returns null if the server can't be reached.
+ */
+fun SyncManager.quickForecast(context: Context): Forecast? {
+    val config = ServerConfig(context)
+    if (!config.isConfigured) return null
+    return try {
+        ApiClient(config.baseUrl, config.token, timeoutMs = 2_500).forecast()
+    } catch (e: Exception) {
+        Log.w("SyncManager", "Couldn't re-check forecast before alerting", e)
+        null
     }
 }
 
@@ -89,6 +106,7 @@ class SyncJobService : JobService() {
     companion object {
         private const val JOB_NOW = 100
         private const val JOB_PERIODIC = 101
+        private const val PERIOD_MS = 15 * 60 * 1000L
 
         /** Sync as soon as there is a network connection. */
         fun requestSync(context: Context) {
@@ -103,18 +121,18 @@ class SyncJobService : JobService() {
             ensurePeriodic(context)
         }
 
-        /** Hourly refresh so events logged elsewhere or model updates are picked up. */
+        /** Refresh every 15 minutes (Android's minimum) so other people's entries are picked up. */
         fun ensurePeriodic(context: Context) {
             val js = context.getSystemService(JobScheduler::class.java)
             if (!ServerConfig(context).isConfigured) {
                 js.cancel(JOB_PERIODIC)
                 return
             }
-            if (js.getPendingJob(JOB_PERIODIC) != null) return
+            if (js.getPendingJob(JOB_PERIODIC)?.intervalMillis == PERIOD_MS) return
             js.schedule(
                 JobInfo.Builder(JOB_PERIODIC, ComponentName(context, SyncJobService::class.java))
                     .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
-                    .setPeriodic(60 * 60 * 1000L)
+                    .setPeriodic(PERIOD_MS)
                     .setPersisted(true)
                     .build()
             )

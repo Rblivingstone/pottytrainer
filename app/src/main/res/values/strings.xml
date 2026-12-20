@@ -53,7 +53,8 @@
     <string name="log_drink">Drink</string>
     <string name="log_bm">Bowel movement</string>
     <string name="logged">Logged %1$s at %2$s</string>
-    <string name="recent_header">Recent</string>
+    <string name="recent_header">Recent (everyone)</string>
+    <string name="delete_confirm">Delete %1$s at %2$s? It will be removed for everyone using this server.</string>
 
     <!-- Smart alerts status (no mechanics shown) -->
     <string name="smart_not_configured">Smart alerts are off. Tap to connect your server.</string>

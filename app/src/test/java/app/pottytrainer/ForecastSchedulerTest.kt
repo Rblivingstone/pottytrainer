@@ -29,4 +29,19 @@ class ForecastSchedulerTest {
         val fired = now - 10 * 60_000
         assertEquals(now, ForecastScheduler.nextAlertTime(now, now, fired, lastBowelMovementAt = now - 60_000))
     }
+
+    @Test fun alertStillDueWhenServerUnreachable() {
+        assertEquals(true, ForecastScheduler.stillDue(refreshed = false, refreshedAlertAt = null, now = now))
+    }
+
+    @Test fun alertSkippedWhenFreshForecastNoLongerDue() {
+        // e.g. someone else logged a bowel movement
+        assertEquals(false, ForecastScheduler.stillDue(refreshed = true, refreshedAlertAt = null, now = now))
+        assertEquals(false, ForecastScheduler.stillDue(true, now + 30 * 60_000, now))
+    }
+
+    @Test fun alertFiresWhenFreshForecastAgrees() {
+        assertEquals(true, ForecastScheduler.stillDue(true, now, now))
+        assertEquals(true, ForecastScheduler.stillDue(true, now + 60_000, now))
+    }
 }

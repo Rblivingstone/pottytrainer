@@ -99,6 +99,17 @@ object ForecastScheduler {
         return ok
     }
 
+    /**
+     * Whether an alert should still go off after re-checking with the server
+     * (pure; unit-tested). If the server couldn't be reached, trust the forecast
+     * we already have. Otherwise alert only if the fresh forecast still says
+     * it's due now (within a small tolerance).
+     */
+    fun stillDue(refreshed: Boolean, refreshedAlertAt: Long?, now: Long): Boolean =
+        !refreshed || (refreshedAlertAt != null && refreshedAlertAt <= now + DUE_TOLERANCE_MS)
+
+    private const val DUE_TOLERANCE_MS = 2L * 60 * 1000
+
     /** Pure scheduling rule (unit-tested). */
     fun nextAlertTime(alertAt: Long?, now: Long, lastFiredAt: Long, lastBowelMovementAt: Long): Long? {
         if (alertAt == null) return null
