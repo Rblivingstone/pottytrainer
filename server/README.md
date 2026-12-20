@@ -124,7 +124,7 @@ From those it computes, looking ahead from now and assuming nothing new is logge
 
 | Alert | Rule (defaults, configurable in `.env`) | On the phone |
 | --- | --- | --- |
-| High | P(bowel movement within **15 min**) ≥ **95%** | Spoken "It is time for a potty break" + notification "High chance of a bowel movement in the next 15 minutes" |
+| High | P(bowel movement within **15 min**) ≥ **95%** | Spoken "I need to go potty" + notification "High chance of a bowel movement in the next 15 minutes" |
 | Likely | P(bowel movement within **60 min**) ≥ **80%** | Silent notification |
 
 The model is refit automatically whenever data changes (it takes well under a

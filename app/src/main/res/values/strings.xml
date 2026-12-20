@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Potty Trainer</string>
-    <string name="announcement">It is time for a potty break</string>
+    <string name="announcement">I need to go potty</string>
 
     <string name="reminders_on">Reminders on</string>
     <string name="status_off">Reminders are paused.</string>
