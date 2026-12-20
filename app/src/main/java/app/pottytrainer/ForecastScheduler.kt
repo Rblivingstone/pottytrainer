@@ -1,0 +1,108 @@
+package app.pottytrainer
+
+import android.app.AlarmManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+
+/**
+ * Turns the server's forecast into local alarms. Notifications are generated
+ * on the phone itself, so no third-party push service (e.g. Firebase) is used.
+ */
+object ForecastScheduler {
+    const val ACTION_HIGH = "app.pottytrainer.action.FORECAST_HIGH"
+    const val ACTION_LIKELY = "app.pottytrainer.action.FORECAST_LIKELY"
+
+    /** Don't repeat the same kind of alert within this window unless a BM was logged. */
+    const val COOLDOWN_MS = 90L * 60 * 1000
+    private const val MAX_AHEAD_MS = 24L * 3600 * 1000
+    private const val FORECAST_MAX_AGE_MS = 26L * 3600 * 1000
+
+    private val kinds = listOf(ACTION_HIGH to 10, ACTION_LIKELY to 11)
+
+    fun apply(context: Context, f: Forecast) {
+        val prefs = prefs(context)
+        prefs.edit()
+            .putLong("generated_at", f.generatedAt)
+            .putBoolean("model_ready", f.modelReady)
+            .putLong(ACTION_HIGH, f.highAlertAt ?: 0L)
+            .putLong(ACTION_LIKELY, f.likelyAlertAt ?: 0L)
+            .apply()
+        reschedule(context)
+    }
+
+    fun modelReady(context: Context): Boolean = prefs(context).getBoolean("model_ready", false)
+
+    /** Re-arms both alerts from the stored forecast (e.g. after reboot or a settings change). */
+    fun reschedule(context: Context) {
+        val prefs = prefs(context)
+        val now = System.currentTimeMillis()
+        val enabled = ScheduleStore(context).masterEnabled && ServerConfig(context).isConfigured
+        val fresh = now - prefs.getLong("generated_at", 0L) < FORECAST_MAX_AGE_MS
+        val lastBm = EventLog(context).lastBowelMovementAt()
+        for ((action, _) in kinds) {
+            val at = prefs.getLong(action, 0L)
+            val next = nextAlertTime(
+                alertAt = at.takeIf { it > 0 },
+                now = now,
+                lastFiredAt = prefs.getLong("fired_$action", 0L),
+                lastBowelMovementAt = lastBm,
+            )
+            if (enabled && fresh && next != null && next - now <= MAX_AHEAD_MS) arm(context, action, next)
+            else cancel(context, action)
+        }
+    }
+
+    /** A BM was just logged: the old forecast no longer applies until the next sync. */
+    fun onBowelMovementLogged(context: Context) {
+        prefs(context).edit().putLong(ACTION_HIGH, 0L).putLong(ACTION_LIKELY, 0L).apply()
+        kinds.forEach { cancel(context, it.first) }
+    }
+
+    /** Called by the receiver; returns false if the alert should be skipped. */
+    fun onAlertFired(context: Context, action: String): Boolean {
+        val now = System.currentTimeMillis()
+        val prefs = prefs(context)
+        val ok = ScheduleStore(context).masterEnabled && prefs.getLong(action, 0L) > 0L
+        // Consume this forecast; the next sync decides whether another alert is due.
+        val editor = prefs.edit().putLong(action, 0L)
+        if (ok) editor.putLong("fired_$action", now)
+        editor.apply()
+        return ok
+    }
+
+    /** Pure scheduling rule (unit-tested). */
+    fun nextAlertTime(alertAt: Long?, now: Long, lastFiredAt: Long, lastBowelMovementAt: Long): Long? {
+        if (alertAt == null) return null
+        var t = maxOf(alertAt, now)
+        val inCooldown = lastFiredAt > 0 && lastBowelMovementAt < lastFiredAt
+        if (inCooldown) t = maxOf(t, lastFiredAt + COOLDOWN_MS)
+        return t
+    }
+
+    private fun arm(context: Context, action: String, at: Long) {
+        val am = context.getSystemService(AlarmManager::class.java)
+        val pi = pending(context, action)
+        if (ReminderScheduler.canScheduleExact(context)) {
+            am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
+        } else {
+            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
+        }
+    }
+
+    private fun cancel(context: Context, action: String) {
+        context.getSystemService(AlarmManager::class.java).cancel(pending(context, action))
+    }
+
+    private fun pending(context: Context, action: String): PendingIntent {
+        val code = kinds.first { it.first == action }.second
+        return PendingIntent.getBroadcast(
+            context, code,
+            Intent(context, AlarmReceiver::class.java).setAction(action),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+    }
+
+    private fun prefs(context: Context) =
+        context.applicationContext.getSharedPreferences("forecast", Context.MODE_PRIVATE)
+}

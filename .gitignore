@@ -9,3 +9,6 @@ captures/
 *.aab
 *.keystore
 *.jks
+.env
+__pycache__/
+.pytest_cache/

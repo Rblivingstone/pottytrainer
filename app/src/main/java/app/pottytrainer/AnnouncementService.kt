@@ -33,6 +33,7 @@ class AnnouncementService : Service(), TextToSpeech.OnInitListener {
     private var focusRequest: AudioFocusRequest? = null
     private var wakeLock: PowerManager.WakeLock? = null
     private var running = false
+    private var notificationText: String? = null
     private val timeout = Runnable { finish(spoken = false) }
 
     private val alarmAudio: AudioAttributes = AudioAttributes.Builder()
@@ -43,6 +44,7 @@ class AnnouncementService : Service(), TextToSpeech.OnInitListener {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (!running) notificationText = intent?.getStringExtra(EXTRA_TEXT)
         goForeground()
         if (running) return START_NOT_STICKY
         running = true
@@ -56,7 +58,9 @@ class AnnouncementService : Service(), TextToSpeech.OnInitListener {
     }
 
     private fun goForeground() {
-        val notification = Notifications.build(this, Notifications.CHANNEL_SPOKEN)
+        val notification = Notifications.build(
+            this, Notifications.CHANNEL_SPOKEN, notificationText ?: getString(R.string.announcement),
+        )
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             startForeground(
                 Notifications.ID_ANNOUNCEMENT, notification,
@@ -132,7 +136,7 @@ class AnnouncementService : Service(), TextToSpeech.OnInitListener {
         focusRequest = null
         tts?.run { stop(); shutdown() }
         tts = null
-        if (!spoken) Notifications.postFallback(this)
+        if (!spoken) Notifications.postFallback(this, notificationText ?: getString(R.string.announcement))
         // Leave the (quiet) notification in the shade as a visual record.
         stopForeground(STOP_FOREGROUND_DETACH)
         stopSelf()
@@ -149,14 +153,21 @@ class AnnouncementService : Service(), TextToSpeech.OnInitListener {
         private const val TAG = "AnnouncementService"
         private const val UTTERANCE_ID = "potty_break"
         private const val TIMEOUT_MS = 30_000L
+        private const val EXTRA_TEXT = "notification_text"
 
-        fun start(context: Context) {
+        /**
+         * Says "It is time for a potty break" out loud. [notificationText]
+         * optionally replaces the text of the accompanying notification.
+         */
+        fun start(context: Context, notificationText: String? = null) {
             try {
-                context.startForegroundService(Intent(context, AnnouncementService::class.java))
+                context.startForegroundService(
+                    Intent(context, AnnouncementService::class.java).putExtra(EXTRA_TEXT, notificationText)
+                )
             } catch (e: Exception) {
                 // e.g. ForegroundServiceStartNotAllowedException when exact alarms are denied.
                 Log.w(TAG, "Could not start announcement service", e)
-                Notifications.postFallback(context)
+                Notifications.postFallback(context, notificationText ?: context.getString(R.string.announcement))
             }
         }
     }

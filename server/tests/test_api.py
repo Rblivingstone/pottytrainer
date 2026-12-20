@@ -1,0 +1,72 @@
+import uuid
+from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app.config import Settings
+from app.main import create_app
+
+from .sim import simulate
+
+TOKEN = "t" * 40
+
+
+@pytest.fixture
+def client(tmp_path):
+    s = Settings(api_token=TOKEN, db_path=str(tmp_path / "db.sqlite"), timezone=ZoneInfo("America/New_York"),
+                 high_threshold=0.95, high_window_min=15, likely_threshold=0.8, likely_window_min=60,
+                 min_bowel_movements=10)
+    c = TestClient(create_app(s))
+    c.headers["Authorization"] = f"Bearer {TOKEN}"
+    return c
+
+
+def put(client, kind, when, eid=None):
+    eid = eid or str(uuid.uuid4())
+    return client.put(f"/v1/events/{eid}", json={"type": kind, "occurred_at": when.isoformat()})
+
+
+def test_auth_required(client):
+    assert client.get("/healthz").status_code == 200
+    assert client.get("/v1/events", headers={"Authorization": "Bearer nope"}).status_code == 401
+    assert client.get("/v1/events", headers={"Authorization": ""}).status_code == 401
+
+
+def test_event_crud_is_idempotent(client):
+    now = datetime.now(timezone.utc)
+    eid = str(uuid.uuid4())
+    assert put(client, "meal_large", now, eid).status_code == 201
+    assert put(client, "meal_large", now, eid).status_code == 200  # retry: no duplicate
+    assert put(client, "snack", now, eid).json()["type"] == "snack"  # update
+    events = client.get("/v1/events").json()
+    assert len(events) == 1 and events[0]["id"] == eid
+    assert client.delete(f"/v1/events/{eid}").status_code == 204
+    assert client.delete(f"/v1/events/{eid}").status_code == 204
+    assert client.get("/v1/events").json() == []
+
+
+def test_validation(client):
+    now = datetime.now(timezone.utc)
+    assert put(client, "pizza", now).status_code == 422
+    assert put(client, "snack", now + timedelta(hours=1)).status_code == 422
+    r = client.put(f"/v1/events/{uuid.uuid4()}", json={"type": "snack", "occurred_at": "2026-01-01T10:00:00"})
+    assert r.status_code == 422  # timezone required
+    assert client.put("/v1/events/not-a-uuid", json={"type": "snack", "occurred_at": now.isoformat()}).status_code == 422
+
+
+def test_forecast_lifecycle(client):
+    f = client.get("/v1/forecast").json()
+    assert f["model_ready"] is False and f["high"]["alert_at"] is None
+
+    # Load 60 days of simulated history ending now.
+    start = datetime.now(timezone.utc) - timedelta(days=61)
+    for e in simulate(days=60, seed=5, start=start.astimezone(ZoneInfo("America/New_York"))):
+        put(client, e.type, datetime.fromtimestamp(e.occurred_at, timezone.utc), e.id)
+    f = client.get("/v1/forecast").json()
+    assert f["model_ready"] is True
+    assert f["high"]["window_minutes"] == 15 and f["likely"]["window_minutes"] == 60
+    assert 0 <= f["likely"]["probability_now"] <= 1
+    info = client.get("/v1/model").json()
+    assert info["ready"] and "food_peak_30m" in info["coefficients"]
