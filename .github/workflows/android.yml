@@ -45,6 +45,13 @@ jobs:
             # Tolerate spaces/line breaks picked up when copying the secret,
             # URL-safe base64 and a dropped "=" padding.
             B64=$(printf '%s' "$KEYSTORE_B64" | tr -d ' \t\r\n' | tr -- '-_' '+/')
+            # Drop stray characters picked up when copying (e.g. zsh's "%"
+            # end-of-output marker); keytool below rejects a damaged key.
+            DROPPED=$(printf '%s' "$B64" | tr -d 'A-Za-z0-9+/=' | wc -c)
+            if [ "$DROPPED" -gt 0 ]; then
+              echo "::warning::Ignored $DROPPED non-base64 character(s) in SIGNING_KEYSTORE_BASE64."
+              B64=$(printf '%s' "$B64" | tr -cd 'A-Za-z0-9+/=')
+            fi
             B64=$(printf '%s' "$B64" | sed 's/=*$//')
             while [ $(( ${#B64} % 4 )) -ne 0 ]; do B64="$B64="; done
             if ! printf '%s' "$B64" | base64 -d > "$RUNNER_TEMP/release.jks" 2>/dev/null; then
