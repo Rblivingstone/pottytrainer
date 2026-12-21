@@ -151,15 +151,17 @@ curl -H "Authorization: Bearer $API_TOKEN" https://potty.example.com/v1/model
 
 ## API
 
-All endpoints except `/healthz` need `Authorization: Bearer <API_TOKEN>`.
+All endpoints except `/healthz` and `/v1/pair` need `Authorization: Bearer <API_TOKEN>`.
 
 | Method & path | Description |
 | --- | --- |
 | `GET /healthz` | Liveness check |
-| `PUT /v1/events/{uuid}` | Create or update an event: `{"type": "meal_large", "occurred_at": "2026-12-20T12:30:00Z"}`. Types: `meal_small`, `meal_medium`, `meal_large`, `snack`, `drink`, `bowel_movement`. Idempotent: the client picks the UUID, so retries never duplicate. |
+| `PUT /v1/events/{uuid}` | Create or update an event: `{"type": "meal_large", "occurred_at": "2026-12-20T12:30:00Z"}`. Types: `meal_small`, `meal_medium`, `meal_large`, `snack`, `drink`, `bowel_movement`, `urination`, `accident_urine`, `accident_bm` (an `accident_bm` counts as a bowel movement for the model). PUT an existing UUID to change an entry's type or time. Idempotent: the client picks the UUID, so retries never duplicate. |
 | `DELETE /v1/events/{uuid}` | Delete an event (idempotent) |
 | `GET /v1/events?since=&until=&limit=` | List events, newest first |
-| `GET /v1/forecast` | When the high and likely alerts are next due (`alert_at`, or `null`) |
+| `GET /v1/forecast` | When the high and likely alerts are next due (`alert_at`, or `null`), the 24-hour curve, and `last_bowel_movement_at` |
+| `POST /v1/pairing-code` | Issue a one-time 8-digit code for connecting a watch. Valid for 10 minutes; issuing a new code cancels the old one. |
+| `POST /v1/pair` | `{"code": "12345678"}` → `{"token": "..."}`. No token needed. Each code works once, and 5 wrong tries cancel it. |
 | `GET /v1/model` | Model status and coefficients |
 
 ## Development

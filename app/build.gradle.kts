@@ -17,7 +17,7 @@ android {
         targetSdk = 35
         // CI sets VERSION_CODE so every published build is an upgrade over the last.
         versionCode = System.getenv("VERSION_CODE")?.toIntOrNull() ?: 3
-        versionName = "2.1"
+        versionName = "2.2"
     }
 
     signingConfigs {

@@ -73,3 +73,64 @@ def test_forecast_lifecycle(client):
     assert len(pts) == 145 and pts[0]["p"] == pytest.approx(f["likely"]["probability_now"], abs=1e-3)
     info = client.get("/v1/model").json()
     assert info["ready"] and "food_peak_30m" in info["coefficients"]
+
+
+def test_pairing(client, monkeypatch):
+    anon = {"Authorization": ""}
+    # Issuing a code needs the token; redeeming one doesn't.
+    assert client.post("/v1/pairing-code", headers={"Authorization": "Bearer nope"}).status_code == 401
+    assert client.post("/v1/pair", json={"code": "00000000"}, headers=anon).status_code == 403
+
+    code = client.post("/v1/pairing-code").json()["code"]
+    assert len(code) == 8 and code.isdigit()
+    r = client.post("/v1/pair", json={"code": f"{code[:4]} {code[4:]}"}, headers=anon)
+    assert r.status_code == 200 and r.json() == {"token": TOKEN}
+    # Single use.
+    assert client.post("/v1/pair", json={"code": code}, headers=anon).status_code == 403
+
+    # Five wrong guesses cancel the code.
+    code = client.post("/v1/pairing-code").json()["code"]
+    wrong = f"{(int(code) + 1) % 10**8:08d}"
+    for _ in range(5):
+        assert client.post("/v1/pair", json={"code": wrong}, headers=anon).status_code == 403
+    assert client.post("/v1/pair", json={"code": code}, headers=anon).status_code == 403
+
+    # Codes expire after 10 minutes.
+    import app.main as main_mod
+    code = client.post("/v1/pairing-code").json()["code"]
+    real = main_mod.time.time
+    monkeypatch.setattr(main_mod.time, "time", lambda: real() + 601)
+    assert client.post("/v1/pair", json={"code": code}, headers=anon).status_code == 403
+
+
+def test_forecast_reports_last_bowel_movement(client):
+    assert client.get("/v1/forecast").json()["last_bowel_movement_at"] is None
+    when = datetime.now(timezone.utc) - timedelta(hours=2)
+    put(client, "bowel_movement", when)
+    put(client, "meal_large", when + timedelta(hours=1))
+    got = client.get("/v1/forecast").json()["last_bowel_movement_at"]
+    assert abs(datetime.fromisoformat(got) - when) < timedelta(seconds=1)
+
+
+def test_pee_and_accidents(client):
+    now = datetime.now(timezone.utc)
+    for kind in ("urination", "accident_urine", "accident_bm"):
+        assert put(client, kind, now - timedelta(minutes=5)).status_code == 201
+    assert put(client, "accident_other", now).status_code == 422
+    kinds = {e["type"] for e in client.get("/v1/events").json()}
+    assert kinds == {"urination", "accident_urine", "accident_bm"}
+    # A poop accident is a bowel movement as far as alerts are concerned.
+    got = client.get("/v1/forecast").json()["last_bowel_movement_at"]
+    assert abs(datetime.fromisoformat(got) - (now - timedelta(minutes=5))) < timedelta(seconds=1)
+
+
+def test_retroactive_edit(client):
+    eid = str(uuid.uuid4())
+    now = datetime.now(timezone.utc)
+    assert put(client, "urination", now, eid).status_code == 201
+    earlier = now - timedelta(days=30)
+    r = put(client, "accident_urine", earlier, eid)
+    assert r.status_code == 200
+    # Paging back through old history finds the edited entry.
+    page = client.get("/v1/events", params={"until": (now - timedelta(days=7)).isoformat(), "limit": 50}).json()
+    assert [(e["id"], e["type"]) for e in page] == [(eid, "accident_urine")]

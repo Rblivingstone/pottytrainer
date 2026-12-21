@@ -6,4 +6,7 @@
     <color name="warning_bg">#FFF4D6</color>
     <color name="warning_text">#5C4400</color>
     <color name="icon_bg">#CDEDE4</color>
+    <color name="pee">#F5D547</color>
+    <color name="accident_button">#F3C6BF</color>
+    <color name="accident">#D9534F</color>
 </resources>

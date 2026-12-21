@@ -38,9 +38,14 @@ LOOKBACK_SECONDS = 48 * 3600
 MAX_HOURS_SINCE_BM = 48.0  # longer gaps are treated as "missing data"
 
 BOWEL_MOVEMENT = "bowel_movement"
+ACCIDENT_BM = "accident_bm"
+# A poop accident is still a bowel movement, so the model counts it as one.
+BM_TYPES = frozenset({BOWEL_MOVEMENT, ACCIDENT_BM})
+# Tracked for the log, not used by the bowel-movement model.
+OTHER_TYPES = ("urination", "accident_urine")
 FOOD_WEIGHTS = {"snack": 0.5, "meal_small": 1.0, "meal_medium": 2.0, "meal_large": 3.0}
 DRINK_WEIGHTS = {"drink": 1.0}
-EVENT_TYPES = (BOWEL_MOVEMENT, *FOOD_WEIGHTS, *DRINK_WEIGHTS)
+EVENT_TYPES = (BOWEL_MOVEMENT, ACCIDENT_BM, *FOOD_WEIGHTS, *DRINK_WEIGHTS, *OTHER_TYPES)
 
 FOOD_PEAK_HOURS = 0.5            # gastrocolic reflex: peaks ~30 min after eating
 FOOD_TAUS_HOURS = (3.0, 12.0)     # slower transit
@@ -97,7 +102,7 @@ def features(times: np.ndarray, events: Sequence[Event], tz: ZoneInfo) -> tuple[
     False when there is no BM in the previous 48 h (unknown/missing history).
     """
     times = np.asarray(times, dtype=float)
-    bms = np.array(sorted(e.occurred_at for e in events if e.type == BOWEL_MOVEMENT), dtype=float)
+    bms = np.array(sorted(e.occurred_at for e in events if e.type in BM_TYPES), dtype=float)
     idx = np.searchsorted(bms, times, side="left")
     if len(bms):
         last_bm = np.where(idx > 0, bms[np.maximum(idx - 1, 0)], np.nan)
@@ -127,7 +132,7 @@ def features(times: np.ndarray, events: Sequence[Event], tz: ZoneInfo) -> tuple[
 
 def training_rows(events: Sequence[Event], tz: ZoneInfo) -> tuple[np.ndarray, np.ndarray]:
     """Person-period rows from the first BM until the last logged event."""
-    bms = np.array(sorted(e.occurred_at for e in events if e.type == BOWEL_MOVEMENT), dtype=float)
+    bms = np.array(sorted(e.occurred_at for e in events if e.type in BM_TYPES), dtype=float)
     if len(bms) == 0:
         return np.empty((0, len(FEATURE_NAMES))), np.empty(0)
     start, end = bms[0], max(e.occurred_at for e in events)
@@ -216,7 +221,7 @@ class Model:
 
 
 def train(events: Sequence[Event], tz: ZoneInfo, min_bowel_movements: int = 10, l2: float = 1.0) -> Model:
-    n_bm = sum(1 for e in events if e.type == BOWEL_MOVEMENT)
+    n_bm = sum(1 for e in events if e.type in BM_TYPES)
     if n_bm < max(min_bowel_movements, 2):
         return Model(ready=False, n_bowel_movements=n_bm)
     X, y = training_rows(events, tz)

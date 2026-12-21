@@ -28,6 +28,30 @@ class SettingsActivity : Activity() {
 
         findViewById<Button>(R.id.save_server).setOnClickListener { save(test = false) }
         findViewById<Button>(R.id.test_server).setOnClickListener { save(test = true) }
+        findViewById<Button>(R.id.pair_watch).setOnClickListener { pairWatch() }
+    }
+
+    private fun pairWatch() {
+        val out = findViewById<TextView>(R.id.pair_result)
+        val config = ServerConfig(this)
+        if (!config.isConfigured) {
+            out.setText(R.string.watch_pair_needs_server)
+            return
+        }
+        out.setText(R.string.watch_pair_working)
+        val (url, token) = config.baseUrl to config.token
+        Thread {
+            val message = try {
+                val (code, expiresAt) = ApiClient(url, token).createPairingCode()
+                val until = android.text.format.DateFormat.getTimeFormat(this).format(java.util.Date(expiresAt))
+                getString(R.string.watch_pair_code, "${code.take(4)} ${code.drop(4)}", until)
+            } catch (e: HttpException) {
+                if (e.code == 401) getString(R.string.server_bad_token) else getString(R.string.server_error, e.message)
+            } catch (e: Exception) {
+                getString(R.string.server_error, e.message ?: e.javaClass.simpleName)
+            }
+            main.post { if (!isDestroyed) out.text = message }
+        }.start()
     }
 
     override fun onNavigateUp(): Boolean {
