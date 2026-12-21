@@ -35,9 +35,43 @@ alerts you when a bowel movement is likely:
   accidents, food and drink). Tap any entry to change its type, date or time,
   or to delete it; **Add past entry** records something after the fact.
   Changes reach everyone's phone. Older history loads from the server.
+- **Monthly report** – *Monthly report* (or the menu) builds an analysis of
+  any month on demand, entirely on the phone (see below). Save it as a PDF or print it.
 - **Smart alerts** from a model trained on your own data, running on your
   own server. The app shows no probabilities or model details.
 - **Fallback** – if speech isn't available, a regular sounding notification is posted instead.
+
+## Monthly report
+
+Tap **Monthly report** and pick a month with the arrows. The phone downloads
+that month's entries (plus the month before, for comparison) from your
+server, merges them with anything not yet synced, and does every
+calculation itself. The server only supplies the raw log. The report is not
+stored or sent anywhere. **Save PDF** writes it to a location you choose, and
+**Print** sends it to a printer or "Save as PDF".
+
+The report covers:
+
+- **At a glance** – trips, accidents and success rates with 95% confidence
+  intervals, compared with last month using a two-proportion z-test, plus
+  plain-language highlights.
+- **Day by day** – stacked daily chart of pees, BMs and accidents with the
+  success-rate line, and success by weekday.
+- **Control charts** – a p-chart (share of trips that were accidents), a
+  c-chart (accidents per day) and an XmR chart (hours between bowel
+  movements), with unusual points flagged.
+- **Patterns** – histograms by hour of day, time between pees and time from
+  eating to a BM, and a Kaplan-Meier curve of time to the next BM.
+- **Statistical models** – full coefficient tables (estimates, standard
+  errors, tests, p-values, ratios and intervals) for a logistic regression of
+  what makes a trip an accident, a Poisson regression of accidents per day, a
+  linear regression of pees per day, and a discrete-time hazard model of BM
+  timing with a calibration chart.
+- **Methods** – how each figure was calculated.
+
+With little data, sections that need more entries say so instead of showing a
+model. If the server can't be reached, the report uses what this phone has
+stored and says so on the first page.
 
 ## Sharing with other caregivers
 

@@ -140,4 +140,18 @@
         <item quantity="one">%d accident</item>
         <item quantity="other">%d accidents</item>
     </plurals>
+    <string name="menu_report">Monthly report</string>
+    <string name="open_report">Monthly report</string>
+    <string name="report_title">Monthly report</string>
+    <string name="report_prev">Previous month</string>
+    <string name="report_next">Next month</string>
+    <string name="report_save">Save PDF</string>
+    <string name="report_print">Print</string>
+    <string name="report_building">Building the report on this phone…</string>
+    <string name="report_failed">Couldn\'t build the report: %1$s</string>
+    <string name="report_offline">Couldn\'t reach the server, so this report only includes the last 7 days stored on this phone.</string>
+    <string name="report_no_server">No server connected, so this report only includes entries stored on this phone.</string>
+    <string name="report_saved">Report saved</string>
+    <string name="report_save_failed">Couldn\'t save the report</string>
+    <string name="report_page">Report page %1$d</string>
 </resources>

@@ -121,6 +121,9 @@ class MainActivity : Activity() {
         findViewById<Button>(R.id.open_log).setOnClickListener {
             startActivity(Intent(this, LogActivity::class.java))
         }
+        findViewById<Button>(R.id.open_report).setOnClickListener {
+            startActivity(Intent(this, ReportActivity::class.java))
+        }
         findViewById<Button>(R.id.add_button).setOnClickListener { showReminderDialog(null) }
         findViewById<Button>(R.id.test_button).setOnClickListener { AnnouncementService.start(this) }
         findViewById<Button>(R.id.exact_fix).setOnClickListener {
@@ -177,6 +180,10 @@ class MainActivity : Activity() {
     }
 
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
+        if (item.itemId == R.id.menu_report) {
+            startActivity(Intent(this, ReportActivity::class.java))
+            return true
+        }
         if (item.itemId == R.id.menu_log) {
             startActivity(Intent(this, LogActivity::class.java))
             return true

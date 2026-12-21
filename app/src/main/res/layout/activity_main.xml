@@ -165,12 +165,25 @@
             android:layout_height="wrap_content"
             android:orientation="vertical" />
 
-        <Button
-            android:id="@+id/open_log"
-            style="?android:attr/borderlessButtonStyle"
-            android:layout_width="wrap_content"
+        <LinearLayout
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="@string/open_log" />
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/open_log"
+                style="?android:attr/borderlessButtonStyle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/open_log" />
+
+            <Button
+                android:id="@+id/open_report"
+                style="?android:attr/borderlessButtonStyle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/open_report" />
+        </LinearLayout>
 
         <TextView
             android:layout_width="match_parent"
