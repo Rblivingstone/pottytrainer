@@ -75,18 +75,24 @@ jobs:
         env:
           SIGNING_KEYSTORE_PASSWORD: ${{ secrets.SIGNING_KEYSTORE_PASSWORD }}
         run: ./gradlew --no-daemon testDebugUnitTest lintDebug assembleDebug assembleRelease
-      - name: Find the release APK
+      - name: Find the release APKs
         run: |
           APK=$(ls app/build/outputs/apk/release/*.apk | head -1)
+          WATCH_APK=$(ls wear/build/outputs/apk/release/*.apk | head -1)
           echo "RELEASE_APK=$APK" >> "$GITHUB_ENV"
+          echo "WATCH_APK=$WATCH_APK" >> "$GITHUB_ENV"
           BT=$(ls -d $ANDROID_HOME/build-tools/*/ | sort -V | tail -1)
           echo "BUILD_TOOLS=$BT" >> "$GITHUB_ENV"
-          echo "Release APK: $APK"
-      - name: Verify the APK requests only the expected permissions
+          echo "Release APKs: $APK $WATCH_APK"
+      - name: Verify the APKs request only the expected permissions
         run: |
-          "${BUILD_TOOLS}aapt2" dump permissions "$RELEASE_APK" \
-            | grep -oP "uses-permission: name='\K[^']+" | sort > actual.txt
-          sort > expected.txt <<'LIST'
+          check() {
+            "${BUILD_TOOLS}aapt2" dump permissions "$1" \
+              | grep -oP "uses-permission: name='\K[^']+" | sort > actual.txt
+            sed 's/^ *//' | sort > expected.txt
+            diff -u expected.txt actual.txt || { echo "::error::Permissions changed in $1"; exit 1; }
+          }
+          check "$RELEASE_APK" <<'LIST'
           android.permission.ACCESS_NETWORK_STATE
           android.permission.FOREGROUND_SERVICE
           android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK
@@ -97,17 +103,30 @@ jobs:
           android.permission.USE_EXACT_ALARM
           android.permission.WAKE_LOCK
           LIST
-          sed -i 's/^ *//' expected.txt && sort -o expected.txt expected.txt
-          diff -u expected.txt actual.txt || { echo "::error::APK permissions changed"; exit 1; }
+          check "$WATCH_APK" <<'LIST'
+          android.permission.ACCESS_NETWORK_STATE
+          android.permission.FOREGROUND_SERVICE
+          android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK
+          android.permission.INTERNET
+          android.permission.POST_NOTIFICATIONS
+          android.permission.RECEIVE_BOOT_COMPLETED
+          android.permission.SCHEDULE_EXACT_ALARM
+          android.permission.USE_EXACT_ALARM
+          android.permission.VIBRATE
+          android.permission.WAKE_LOCK
+          LIST
       - uses: actions/upload-artifact@v4
         with:
           name: app-apks
           path: |
             app/build/outputs/apk/debug/app-debug.apk
             app/build/outputs/apk/release/*.apk
-      # Every change to main publishes a GitHub Release with the signed APK.
-      # The newest one is always at:
+            wear/build/outputs/apk/debug/wear-debug.apk
+            wear/build/outputs/apk/release/*.apk
+      # Every change to main publishes a GitHub Release with the signed APKs.
+      # The newest ones are always at:
       #   https://github.com/<owner>/<repo>/releases/latest/download/PottyTrainer.apk
+      #   https://github.com/<owner>/<repo>/releases/latest/download/PottyTrainerWatch.apk
       - name: Publish release
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         env:
@@ -119,13 +138,22 @@ jobs:
           fi
           "${BUILD_TOOLS}apksigner" verify --print-certs "$RELEASE_APK" | tee certs.txt
           FINGERPRINT=$(grep -m1 -oP 'certificate SHA-256 digest: \K\S+' certs.txt)
+          WATCH_FINGERPRINT=$("${BUILD_TOOLS}apksigner" verify --print-certs "$WATCH_APK" \
+            | grep -m1 -oP 'certificate SHA-256 digest: \K\S+')
+          if [ "$FINGERPRINT" != "$WATCH_FINGERPRINT" ]; then
+            echo "::error::The phone and watch APKs are signed with different keys."
+            exit 1
+          fi
           VERSION=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)
           TAG="v${VERSION}-build${GITHUB_RUN_NUMBER}"
           cp "$RELEASE_APK" PottyTrainer.apk
-          gh release create "$TAG" PottyTrainer.apk \
+          cp "$WATCH_APK" PottyTrainerWatch.apk
+          gh release create "$TAG" PottyTrainer.apk PottyTrainerWatch.apk \
             --target "$GITHUB_SHA" \
             --title "Potty Trainer ${VERSION} (build ${GITHUB_RUN_NUMBER})" \
             --latest \
             --notes "Download **PottyTrainer.apk** below on your Android phone (Android 8.0+) and tap it. If an earlier signed version is installed, Android offers to update it and keeps your data.
+
+          **PottyTrainerWatch.apk** is the Wear OS watch app (Wear OS 3+). Watches can't install APKs by tapping; see the README for installing it with adb.
 
           Built from ${GITHUB_SHA::7}. Signing certificate SHA-256: \`${FINGERPRINT}\`"

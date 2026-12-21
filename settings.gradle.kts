@@ -13,4 +13,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "PottyTrainer"
-include(":app")
+include(":app", ":wear")

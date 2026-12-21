@@ -75,6 +75,12 @@ class ApiClient(
         )
     }
 
+    /** A one-time 8-digit code a watch can exchange for the token. Returns (code, expiresAt). */
+    fun createPairingCode(): Pair<String, Long> {
+        val o = JSONObject(request("POST", "/v1/pairing-code", JSONObject()))
+        return o.getString("code") to parseTime(o.getString("expires_at"))
+    }
+
     private fun request(method: String, path: String, body: JSONObject?): String {
         val conn = URL(baseUrl + path).openConnection() as HttpURLConnection
         try {

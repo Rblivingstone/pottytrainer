@@ -51,6 +51,86 @@ Scheduled reminders (the fixed times) are still set up separately on each phone.
 Anyone with the token can read and change the log, so share it only with
 people you trust (see `server/README.md` to change it).
 
+## Smartwatch (Wear OS)
+
+A companion watch app gives the **same smart alerts** from the server
+forecast, for the person wearing the watch. It has no buttons for logging;
+it only listens:
+
+- **High chance within 15 minutes** → the watch vibrates, says
+  **"I need to go potty"** out loud twice, and shows the words on screen for
+  whoever is nearby.
+- **Likely within the hour** → a silent notification.
+
+Details:
+
+- Works on **Wear OS 3 or newer** watches with a speaker (Pixel Watch,
+  Galaxy Watch 4 and newer, and others). Watches without a speaker vibrate and
+  show the words instead; the app tells you if that's the case.
+- The voice is a short recording built into the app (made with a
+  public-domain voice), so it doesn't depend on the watch having a speech
+  engine and never uses the network to speak. It plays on the watch's
+  **alarm volume**.
+- The watch checks the forecast every 15 minutes over its own Wi-Fi/LTE or
+  through the paired phone's Bluetooth connection. Right before speaking, it
+  re-checks, so if someone just logged a bowel movement on a phone, it stays
+  quiet. It follows the same 90-minute rule as the phones, so it doesn't
+  repeat itself.
+- It stores nothing but the server address, token and the latest forecast.
+  It has no scheduled reminders; those stay on the phones.
+
+### Connect a watch
+
+Update your server first (`git pull` then `docker compose up -d --build`;
+see `server/README.md`), since pairing is new.
+
+1. On a phone that's already connected: **Settings → Get pairing code**. You
+   get an 8-digit code that works once, for 10 minutes.
+2. On the watch, open Potty Trainer and tap **Set up**. Enter your server
+   address (e.g. `potty.example.com`) and the code, then tap **Connect**.
+3. Tap **Test voice** to hear it, and turn up the watch's alarm volume if needed.
+
+The code just hands the watch your server's token, so nobody has to type the
+long token on a watch keyboard.
+
+### Install on a watch
+
+Watches can't install an APK by tapping it, so you install it once from a
+computer with `adb`
+([Android platform tools](https://developer.android.com/tools/releases/platform-tools)).
+Put the watch and the computer on the same Wi-Fi.
+
+1. Download **https://github.com/Rblivingstone/pottytrainer/releases/latest/download/PottyTrainerWatch.apk**
+   to the computer.
+2. On the watch, turn on developer options: **Settings → System → About →
+   Versions**, then tap **Build number** 7 times. (Galaxy Watch: **Settings →
+   About watch → Software information**, tap **Software version** 7 times.)
+3. In **Settings → Developer options**, turn on **ADB debugging** and
+   **Wireless debugging**. Open **Wireless debugging → Pair new device**. It
+   shows an IP address, a port and a pairing code.
+4. On the computer, pair with the address and port from the pairing screen
+   (it asks for the code):
+
+   ```bash
+   adb pair 192.168.1.50:37123
+   ```
+
+5. Connect using the address and port shown on the main **Wireless
+   debugging** screen (a different port), then install:
+
+   ```bash
+   adb connect 192.168.1.50:41234
+   ```
+
+   ```bash
+   adb install -r PottyTrainerWatch.apk
+   ```
+
+6. Turn **ADB debugging** off again on the watch.
+
+To update the watch later, download the newer `PottyTrainerWatch.apk` and
+repeat steps 3–6. It installs over the old one and stays connected.
+
 ## Privacy
 
 - **Self-hosted only.** The app talks to exactly one server: the one you run
@@ -81,6 +161,9 @@ people you trust (see `server/README.md` to change it).
 | `POST_NOTIFICATIONS` | Show the reminder notification (Android 13+) |
 | `INTERNET`, `ACCESS_NETWORK_STATE` | Sync with *your* server, waiting until a connection is available |
 
+The watch app uses the same permissions plus
+`VIBRATE`, to buzz when it speaks.
+
 > Note: Google Play restricts `USE_EXACT_ALARM` to alarm/clock-style apps. If
 > you publish on Play and that's a problem, remove it — the app already
 > falls back to asking for the "Alarms & reminders" permission.
@@ -93,6 +176,7 @@ On your Android phone (8.0+), download the latest APK:
 
 Tap the downloaded file and allow installing from your browser/Files app when
 prompted. A new release is published automatically every time `main` changes.
+For the watch app, see [Install on a watch](#install-on-a-watch).
 Releases are signed with one permanent key, so opening a newer APK **updates**
 the app in place and keeps its data (see [RELEASING.md](RELEASING.md) for the
 one-time key setup).
@@ -105,7 +189,8 @@ Requires JDK 17+ and the Android SDK (API 35).
 ./gradlew assembleDebug
 ```
 
-The APK is written to `app/build/outputs/apk/debug/app-debug.apk`. Install it with:
+The phone APK is written to `app/build/outputs/apk/debug/app-debug.apk` and
+the watch APK to `wear/build/outputs/apk/debug/wear-debug.apk`. Install the phone one with:
 
 ```bash
 adb install app/build/outputs/apk/debug/app-debug.apk

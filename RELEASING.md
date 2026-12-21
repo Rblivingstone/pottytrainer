@@ -67,9 +67,10 @@ rm ~/pottytrainer-signing/keystore.b64
 
 ## How releases work
 
-- Each push to `main` builds the release APK, signs it with the key, and
-  publishes a GitHub Release. The newest one is always at
-  `https://github.com/Rblivingstone/pottytrainer/releases/latest/download/PottyTrainer.apk`.
+- Each push to `main` builds the phone and watch release APKs, signs both
+  with the key, and publishes a GitHub Release. The newest ones are always at
+  `https://github.com/Rblivingstone/pottytrainer/releases/latest/download/PottyTrainer.apk`
+  and `.../latest/download/PottyTrainerWatch.apk`.
 - The version code is the CI run number + 100, so every release counts as an upgrade.
 - The release notes include the signing certificate's SHA-256 fingerprint.
   It stays the same for every release.

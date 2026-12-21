@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Keeps content inside a round screen. -->
+    <dimen name="inset_side">26dp</dimen>
+    <dimen name="inset_end">36dp</dimen>
+</resources>

@@ -97,4 +97,10 @@
     <string name="chart_learning">Not enough data yet</string>
     <string name="chart_waiting">Waiting for the forecast…</string>
     <string name="chart_description">Forecast chart. Highest chance around %1$s, %2$d percent.</string>
+    <string name="watch_header">Smartwatch</string>
+    <string name="watch_help">The Potty Trainer watch app says “I need to go potty” out loud when the forecast says so. To connect a watch, get a pairing code here and type it on the watch along with the server address above.</string>
+    <string name="watch_pair">Get pairing code</string>
+    <string name="watch_pair_working">Asking the server for a code…</string>
+    <string name="watch_pair_needs_server">Save and test the server connection first.</string>
+    <string name="watch_pair_code">Pairing code: %1$s\nType it on the watch before %2$s. It works once.</string>
 </resources>

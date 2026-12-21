@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Potty Trainer</string>
+    <string name="announcement">I need to go potty</string>
+    <string name="alert_likely">A bowel movement is likely within the next hour</string>
+    <string name="channel_alert">I need to go potty</string>
+    <string name="channel_heads_up">Heads-up</string>
+
+    <string name="status_not_set_up">Not connected yet. Tap Set up.</string>
+    <string name="status_checking">Checking…</string>
+    <string name="status_listening">Listening</string>
+    <string name="status_learning">Connected. Alerts start once enough bowel movements have been logged on a phone.</string>
+    <string name="status_next">Next alert around %1$s</string>
+    <string name="status_none">No alert expected soon</string>
+    <string name="status_last_checked">Checked %1$s</string>
+    <string name="status_problem">%1$s Last good check: %2$s</string>
+    <string name="status_never">never</string>
+    <string name="warn_no_speaker">This watch has no speaker. It will vibrate and show the words instead.</string>
+    <string name="warn_notifications">Notifications are off for this app, so the words won\'t show on screen.</string>
+
+    <string name="error_unreachable">Can\'t reach the server.</string>
+    <string name="error_token">The server refused the token. Set up again.</string>
+
+    <string name="button_test">Test voice</string>
+    <string name="button_check">Check now</string>
+    <string name="button_setup">Set up</string>
+
+    <string name="pair_help">On the phone app: Settings › Get pairing code.</string>
+    <string name="pair_url_hint">Server, e.g. potty.example.com</string>
+    <string name="pair_code_hint">Pairing code</string>
+    <string name="pair_connect">Connect</string>
+    <string name="pair_working">Connecting…</string>
+    <string name="pair_bad_url">Enter the server address, e.g. potty.example.com</string>
+    <string name="pair_bad_code">Enter the 8-digit code from the phone.</string>
+    <string name="pair_code_rejected">That code didn\'t work. Get a new one on the phone.</string>
+    <string name="pair_server_old">The server needs updating before it can pair watches.</string>
+    <string name="pair_failed">Couldn\'t connect: %1$s</string>
+    <string name="pair_done">Connected!</string>
+</resources>

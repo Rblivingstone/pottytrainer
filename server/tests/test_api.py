@@ -73,3 +73,40 @@ def test_forecast_lifecycle(client):
     assert len(pts) == 145 and pts[0]["p"] == pytest.approx(f["likely"]["probability_now"], abs=1e-3)
     info = client.get("/v1/model").json()
     assert info["ready"] and "food_peak_30m" in info["coefficients"]
+
+
+def test_pairing(client, monkeypatch):
+    anon = {"Authorization": ""}
+    # Issuing a code needs the token; redeeming one doesn't.
+    assert client.post("/v1/pairing-code", headers={"Authorization": "Bearer nope"}).status_code == 401
+    assert client.post("/v1/pair", json={"code": "00000000"}, headers=anon).status_code == 403
+
+    code = client.post("/v1/pairing-code").json()["code"]
+    assert len(code) == 8 and code.isdigit()
+    r = client.post("/v1/pair", json={"code": f"{code[:4]} {code[4:]}"}, headers=anon)
+    assert r.status_code == 200 and r.json() == {"token": TOKEN}
+    # Single use.
+    assert client.post("/v1/pair", json={"code": code}, headers=anon).status_code == 403
+
+    # Five wrong guesses cancel the code.
+    code = client.post("/v1/pairing-code").json()["code"]
+    wrong = f"{(int(code) + 1) % 10**8:08d}"
+    for _ in range(5):
+        assert client.post("/v1/pair", json={"code": wrong}, headers=anon).status_code == 403
+    assert client.post("/v1/pair", json={"code": code}, headers=anon).status_code == 403
+
+    # Codes expire after 10 minutes.
+    import app.main as main_mod
+    code = client.post("/v1/pairing-code").json()["code"]
+    real = main_mod.time.time
+    monkeypatch.setattr(main_mod.time, "time", lambda: real() + 601)
+    assert client.post("/v1/pair", json={"code": code}, headers=anon).status_code == 403
+
+
+def test_forecast_reports_last_bowel_movement(client):
+    assert client.get("/v1/forecast").json()["last_bowel_movement_at"] is None
+    when = datetime.now(timezone.utc) - timedelta(hours=2)
+    put(client, "bowel_movement", when)
+    put(client, "meal_large", when + timedelta(hours=1))
+    got = client.get("/v1/forecast").json()["last_bowel_movement_at"]
+    assert abs(datetime.fromisoformat(got) - when) < timedelta(seconds=1)

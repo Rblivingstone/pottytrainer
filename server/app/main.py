@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import hmac
+import secrets
 import threading
 import time
 import uuid
@@ -54,9 +55,27 @@ class CurveOut(BaseModel):
 class ForecastOut(BaseModel):
     generated_at: datetime
     model_ready: bool
+    last_bowel_movement_at: datetime | None
     high: AlertOut    # audible: likely BM within ~15 min
     likely: AlertOut  # silent: likely BM within ~60 min
     curve: CurveOut
+
+
+class PairingCodeOut(BaseModel):
+    code: str
+    expires_at: datetime
+
+
+class PairIn(BaseModel):
+    code: str
+
+
+class PairOut(BaseModel):
+    token: str
+
+
+PAIRING_TTL = timedelta(minutes=10)
+PAIRING_MAX_ATTEMPTS = 5
 
 
 def _dt(ts: float) -> datetime:
@@ -87,6 +106,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if creds is None or not hmac.compare_digest(creds.credentials.encode(), settings.api_token.encode()):
             raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid or missing token",
                                 headers={"WWW-Authenticate": "Bearer"})
+
+    # One short-lived, single-use pairing code at a time, so a watch can be
+    # connected by typing 8 digits instead of the long API token.
+    pairing_lock = threading.Lock()
+    pairing: dict[str, object] = {"code": None, "expires": 0.0, "failures": 0}
 
     app = FastAPI(title="Potty Trainer API", version="1.0", docs_url=None, redoc_url=None, openapi_url=None)
     auth = [Depends(require_token)]
@@ -150,8 +174,38 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             window_minutes=window,
             points=[CurvePoint(at=_dt(t), p=round(p, 4)) for t, p in points],
         )
+        last_bm = max((e.occurred_at for e in events if e.type == "bowel_movement" and e.occurred_at <= now),
+                      default=None)
         return ForecastOut(generated_at=_dt(now), model_ready=model.ready,
+                           last_bowel_movement_at=_dt(last_bm) if last_bm is not None else None,
                            high=alert(f["high"]), likely=alert(f["likely"]), curve=curve)
+
+    @app.post("/v1/pairing-code", response_model=PairingCodeOut, dependencies=auth)
+    def create_pairing_code() -> PairingCodeOut:
+        """Issue a one-time code (valid 10 minutes) that a watch exchanges for the token."""
+        code = f"{secrets.randbelow(10**8):08d}"
+        expires = time.time() + PAIRING_TTL.total_seconds()
+        with pairing_lock:
+            pairing.update(code=code, expires=expires, failures=0)
+        return PairingCodeOut(code=code, expires_at=_dt(expires))
+
+    @app.post("/v1/pair", response_model=PairOut)
+    def pair(body: PairIn) -> PairOut:
+        """Exchange a pairing code for the API token. Each code works once; 5 wrong tries cancel it."""
+        given = "".join(ch for ch in body.code if ch.isdigit())
+        with pairing_lock:
+            code = pairing["code"]
+            if code is not None and time.time() > float(pairing["expires"]):  # type: ignore[arg-type]
+                pairing.update(code=None)
+                code = None
+            if code is not None and hmac.compare_digest(given.encode(), str(code).encode()):
+                pairing.update(code=None)
+                return PairOut(token=settings.api_token)
+            if code is not None:
+                pairing["failures"] = int(pairing["failures"]) + 1  # type: ignore[call-overload]
+                if int(pairing["failures"]) >= PAIRING_MAX_ATTEMPTS:  # type: ignore[call-overload]
+                    pairing.update(code=None)
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Invalid or expired pairing code")
 
     @app.get("/v1/model", dependencies=auth)
     def get_model() -> dict:
