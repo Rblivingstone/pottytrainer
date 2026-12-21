@@ -156,7 +156,7 @@ All endpoints except `/healthz` and `/v1/pair` need `Authorization: Bearer <API_
 | Method & path | Description |
 | --- | --- |
 | `GET /healthz` | Liveness check |
-| `PUT /v1/events/{uuid}` | Create or update an event: `{"type": "meal_large", "occurred_at": "2026-12-20T12:30:00Z"}`. Types: `meal_small`, `meal_medium`, `meal_large`, `snack`, `drink`, `bowel_movement`. Idempotent: the client picks the UUID, so retries never duplicate. |
+| `PUT /v1/events/{uuid}` | Create or update an event: `{"type": "meal_large", "occurred_at": "2026-12-20T12:30:00Z"}`. Types: `meal_small`, `meal_medium`, `meal_large`, `snack`, `drink`, `bowel_movement`, `urination`, `accident_urine`, `accident_bm` (an `accident_bm` counts as a bowel movement for the model). PUT an existing UUID to change an entry's type or time. Idempotent: the client picks the UUID, so retries never duplicate. |
 | `DELETE /v1/events/{uuid}` | Delete an event (idempotent) |
 | `GET /v1/events?since=&until=&limit=` | List events, newest first |
 | `GET /v1/forecast` | When the high and likely alerts are next due (`alert_at`, or `null`), the 24-hour curve, and `last_bowel_movement_at` |

@@ -52,6 +52,9 @@
     <string name="log_snack">Snack</string>
     <string name="log_drink">Drink</string>
     <string name="log_bm">Bowel movement</string>
+    <string name="log_pee">Pee</string>
+    <string name="log_accident_pee">Accident (pee)</string>
+    <string name="log_accident_bm">Accident (BM)</string>
     <string name="logged">Logged %1$s at %2$s</string>
     <string name="recent_header">Recent (everyone)</string>
     <string name="delete_confirm">Delete %1$s at %2$s? It will be removed for everyone using this server.</string>
@@ -103,4 +106,38 @@
     <string name="watch_pair_working">Asking the server for a code…</string>
     <string name="watch_pair_needs_server">Save and test the server connection first.</string>
     <string name="watch_pair_code">Pairing code: %1$s\nType it on the watch before %2$s. It works once.</string>
+    <string name="open_log">See full log</string>
+    <string name="menu_log">Full log</string>
+    <string name="log_title">Log</string>
+    <string name="log_add_past">Add past entry</string>
+    <string name="log_empty">Nothing logged yet.</string>
+    <string name="log_load_older">Load earlier entries</string>
+    <string name="log_loading">Loading…</string>
+    <string name="log_load_failed">Couldn\'t reach the server. Tap to try again.</string>
+    <string name="log_today">Today</string>
+    <string name="log_yesterday">Yesterday</string>
+    <string name="log_unsent">not sent yet</string>
+    <string name="filter_all">Everything</string>
+    <string name="filter_pee">Pee</string>
+    <string name="filter_bm">Bowel movements</string>
+    <string name="filter_accidents">Accidents</string>
+    <string name="filter_food">Food and drink</string>
+    <string name="edit_title">Change entry</string>
+    <string name="edit_add_title">Add past entry</string>
+    <string name="edit_future">That time is in the future.</string>
+    <string name="delete_confirm_short">Delete this entry? It will be removed for everyone using this server.</string>
+    <string name="today_label">Today: %1$s</string>
+    <string name="counts_format">%1$s · %2$s · %3$s</string>
+    <plurals name="counts_pee">
+        <item quantity="one">%d pee</item>
+        <item quantity="other">%d pees</item>
+    </plurals>
+    <plurals name="counts_bm">
+        <item quantity="one">%d BM</item>
+        <item quantity="other">%d BMs</item>
+    </plurals>
+    <plurals name="counts_accidents">
+        <item quantity="one">%d accident</item>
+        <item quantity="other">%d accidents</item>
+    </plurals>
 </resources>

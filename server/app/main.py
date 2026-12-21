@@ -17,7 +17,10 @@ from . import model as m
 from .config import Settings
 from .db import Database, Event
 
-EventType = Literal["meal_small", "meal_medium", "meal_large", "snack", "drink", "bowel_movement"]
+EventType = Literal[
+    "meal_small", "meal_medium", "meal_large", "snack", "drink",
+    "bowel_movement", "urination", "accident_bm", "accident_urine",
+]
 assert set(EventType.__args__) == set(m.EVENT_TYPES)  # type: ignore[attr-defined]
 
 MAX_FUTURE = timedelta(minutes=10)
@@ -174,7 +177,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             window_minutes=window,
             points=[CurvePoint(at=_dt(t), p=round(p, 4)) for t, p in points],
         )
-        last_bm = max((e.occurred_at for e in events if e.type == "bowel_movement" and e.occurred_at <= now),
+        last_bm = max((e.occurred_at for e in events if e.type in m.BM_TYPES and e.occurred_at <= now),
                       default=None)
         return ForecastOut(generated_at=_dt(now), model_ready=model.ready,
                            last_bowel_movement_at=_dt(last_bm) if last_bm is not None else None,

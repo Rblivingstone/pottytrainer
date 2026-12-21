@@ -11,7 +11,14 @@ enum class EventType(val apiName: String, val labelRes: Int) {
     MEAL_LARGE("meal_large", R.string.log_meal_large),
     SNACK("snack", R.string.log_snack),
     DRINK("drink", R.string.log_drink),
-    BOWEL_MOVEMENT("bowel_movement", R.string.log_bm);
+    BOWEL_MOVEMENT("bowel_movement", R.string.log_bm),
+    URINATION("urination", R.string.log_pee),
+    ACCIDENT_URINE("accident_urine", R.string.log_accident_pee),
+    ACCIDENT_BM("accident_bm", R.string.log_accident_bm);
+
+    /** A poop accident is still a bowel movement, so it counts for the forecast. */
+    val isBowelMovement: Boolean get() = this == BOWEL_MOVEMENT || this == ACCIDENT_BM
+    val isAccident: Boolean get() = this == ACCIDENT_URINE || this == ACCIDENT_BM
 
     companion object {
         fun fromApi(name: String): EventType? = values().firstOrNull { it.apiName == name }
@@ -41,11 +48,29 @@ class EventLog(context: Context) {
 
     /** Time of the most recent bowel movement logged by anyone, or 0. */
     fun lastBowelMovementAt(): Long =
-        recent().filter { it.type == EventType.BOWEL_MOVEMENT }.maxOfOrNull { it.occurredAt } ?: 0L
+        recent().filter { it.type.isBowelMovement }.maxOfOrNull { it.occurredAt } ?: 0L
+
+    /**
+     * Everyone's events: this phone's copy of the last [WINDOW_MS], plus
+     * [older] events fetched from the server, with unsent changes applied.
+     */
+    fun withOlder(older: List<LoggedEvent>): List<LoggedEvent> = synchronized(LOCK) {
+        val local = readServer()
+        val localIds = local.mapTo(HashSet()) { it.id }
+        merge(local + older.filterNot { it.id in localIds }, readOps())
+    }
 
     fun log(type: EventType, at: Long = System.currentTimeMillis()): LoggedEvent = synchronized(LOCK) {
         val id = UUID.randomUUID().toString()
         writeOps(readOps() + PendingOp(PendingOp.Kind.PUT, id, type, at))
+        LoggedEvent(id, type, at, synced = false)
+    }
+
+    /** Changes an existing event's type and/or time, for everyone. */
+    fun edit(id: String, type: EventType, at: Long): LoggedEvent = synchronized(LOCK) {
+        // An earlier unsent change to the same event is superseded by this one.
+        val ops = readOps().filterNot { it.eventId == id && it.kind == PendingOp.Kind.PUT }
+        writeOps(ops + PendingOp(PendingOp.Kind.PUT, id, type, at))
         LoggedEvent(id, type, at, synced = false)
     }
 

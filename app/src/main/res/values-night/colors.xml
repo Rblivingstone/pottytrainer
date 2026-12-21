@@ -2,4 +2,5 @@
 <resources>
     <color name="warning_bg">#3D3215</color>
     <color name="warning_text">#FFE3A0</color>
+    <color name="accident_button">#8A3B35</color>
 </resources>

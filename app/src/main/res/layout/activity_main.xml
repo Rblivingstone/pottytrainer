@@ -80,14 +80,47 @@
             <Button android:id="@+id/log_drink" style="@style/LogButton" android:text="@string/log_drink" />
         </LinearLayout>
 
-        <Button
-            android:id="@+id/log_bm"
+        <LinearLayout
+            style="@style/LogRow"
+            android:layout_marginTop="4dp">
+
+            <Button
+                android:id="@+id/log_pee"
+                style="@style/LogButton"
+                android:layout_height="64dp"
+                android:backgroundTint="@color/pee"
+                android:text="@string/log_pee"
+                android:textAppearance="?android:attr/textAppearanceMedium" />
+
+            <Button
+                android:id="@+id/log_bm"
+                style="@style/LogButton"
+                android:layout_height="64dp"
+                android:backgroundTint="@color/accent"
+                android:text="@string/log_bm"
+                android:textAppearance="?android:attr/textAppearanceMedium" />
+        </LinearLayout>
+
+        <LinearLayout style="@style/LogRow">
+            <Button
+                android:id="@+id/log_accident_pee"
+                style="@style/LogButton"
+                android:backgroundTint="@color/accident_button"
+                android:text="@string/log_accident_pee" />
+
+            <Button
+                android:id="@+id/log_accident_bm"
+                style="@style/LogButton"
+                android:backgroundTint="@color/accident_button"
+                android:text="@string/log_accident_bm" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/today_counts"
             android:layout_width="match_parent"
-            android:layout_height="64dp"
-            android:layout_marginTop="4dp"
-            android:backgroundTint="@color/accent"
-            android:text="@string/log_bm"
-            android:textAppearance="?android:attr/textAppearanceMedium" />
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:textAppearance="?android:attr/textAppearanceSmall" />
 
         <TextView
             android:id="@+id/smart_status"
@@ -131,6 +164,13 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical" />
+
+        <Button
+            android:id="@+id/open_log"
+            style="?android:attr/borderlessButtonStyle"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/open_log" />
 
         <TextView
             android:layout_width="match_parent"

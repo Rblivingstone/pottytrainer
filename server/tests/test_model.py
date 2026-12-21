@@ -98,3 +98,14 @@ def test_curve_matches_forecast_and_spans_24h():
     f = m.forecast(model, events, now, TZ, {"r": m.AlertRule(0.8, 60)})["r"]
     assert pts[0][1] == pytest.approx(f["probability_now"])
     assert m.curve(m.Model(ready=False, n_bowel_movements=0), events, now, TZ) == []
+
+
+def test_accident_bm_counts_as_bowel_movement():
+    t0 = 1_700_000_000.0
+    events = [Event("a", "accident_bm", t0), Event("b", "urination", t0 + 600), Event("c", "meal_large", t0 + 900)]
+    X, valid = m.features([t0 + 3600], events, TZ)
+    assert valid[0] and abs(X[0][0] - 1 / 24) < 1e-9  # one hour since the (accident) BM
+    sim = simulate(days=20)
+    relabelled = [Event(e.id, "accident_bm", e.occurred_at) if e.type == "bowel_movement" and i % 3 == 0 else e
+                  for i, e in enumerate(sim)]
+    assert m.train(relabelled, TZ).n_bowel_movements == m.train(sim, TZ).n_bowel_movements

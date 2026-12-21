@@ -41,10 +41,15 @@ class ApiClient(
         request("DELETE", "/v1/events/$id", null)
     }
 
-    /** Everyone's events since [since] (epoch ms), newest first. */
-    fun listEvents(since: Long, limit: Int = 2000): List<LoggedEvent> {
-        val sinceIso = java.net.URLEncoder.encode(Instant.ofEpochMilli(since).toString(), "UTF-8")
-        val arr = org.json.JSONArray(request("GET", "/v1/events?since=$sinceIso&limit=$limit", null))
+    /** Everyone's events from [since] up to (not including) [until] (epoch ms), newest first. */
+    fun listEvents(since: Long?, until: Long? = null, limit: Int = 2000): List<LoggedEvent> {
+        fun iso(ms: Long) = java.net.URLEncoder.encode(Instant.ofEpochMilli(ms).toString(), "UTF-8")
+        val query = buildList {
+            if (since != null) add("since=${iso(since)}")
+            if (until != null) add("until=${iso(until)}")
+            add("limit=$limit")
+        }.joinToString("&")
+        val arr = org.json.JSONArray(request("GET", "/v1/events?$query", null))
         return (0 until arr.length()).mapNotNull { i ->
             val o = arr.getJSONObject(i)
             val type = EventType.fromApi(o.getString("type")) ?: return@mapNotNull null

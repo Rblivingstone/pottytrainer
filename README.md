@@ -27,6 +27,14 @@ alerts you when a bowel movement is likely:
 - **One-tap logging** of meals, snacks, drinks and bowel movements. Logging
   works offline and syncs when your server is reachable. A recent-entries list
   lets you delete mistakes.
+- **Pee and accident tracking** – one tap for **Pee**, **Accident (pee)** or
+  **Accident (BM)**. The main screen shows today's count of pees, BMs and
+  accidents. A poop accident counts as a bowel movement for the forecast.
+- **Full log** – *See full log* (or the menu) shows everyone's history by day,
+  with each day's pee/BM/accident counts and a filter (pee, bowel movements,
+  accidents, food and drink). Tap any entry to change its type, date or time,
+  or to delete it; **Add past entry** records something after the fact.
+  Changes reach everyone's phone. Older history loads from the server.
 - **Smart alerts** from a model trained on your own data, running on your
   own server. The app shows no probabilities or model details.
 - **Fallback** – if speech isn't available, a regular sounding notification is posted instead.
@@ -50,6 +58,11 @@ Scheduled reminders (the fixed times) are still set up separately on each phone.
 
 Anyone with the token can read and change the log, so share it only with
 people you trust (see `server/README.md` to change it).
+
+> **Updating from an earlier version?** Update your server first
+> (`git pull` then `docker compose up -d --build`, see `server/README.md`),
+> then the phones. An older server doesn't know about pee and accident
+> entries and would reject them.
 
 ## Smartwatch (Wear OS)
 

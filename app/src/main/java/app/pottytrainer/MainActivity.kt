@@ -72,6 +72,9 @@ class MainActivity : Activity() {
         R.id.log_snack to EventType.SNACK,
         R.id.log_drink to EventType.DRINK,
         R.id.log_bm to EventType.BOWEL_MOVEMENT,
+        R.id.log_pee to EventType.URINATION,
+        R.id.log_accident_pee to EventType.ACCIDENT_URINE,
+        R.id.log_accident_bm to EventType.ACCIDENT_BM,
     )
 
     private val locale: Locale get() = Locale.getDefault()
@@ -114,6 +117,9 @@ class MainActivity : Activity() {
                 store.masterEnabled = checked
                 applyChanges()
             }
+        }
+        findViewById<Button>(R.id.open_log).setOnClickListener {
+            startActivity(Intent(this, LogActivity::class.java))
         }
         findViewById<Button>(R.id.add_button).setOnClickListener { showReminderDialog(null) }
         findViewById<Button>(R.id.test_button).setOnClickListener { AnnouncementService.start(this) }
@@ -171,6 +177,10 @@ class MainActivity : Activity() {
     }
 
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
+        if (item.itemId == R.id.menu_log) {
+            startActivity(Intent(this, LogActivity::class.java))
+            return true
+        }
         if (item.itemId == R.id.menu_settings) {
             startActivity(Intent(this, SettingsActivity::class.java))
             return true
@@ -193,7 +203,7 @@ class MainActivity : Activity() {
 
     private fun logEvent(type: EventType) {
         val e = eventLog.log(type)
-        if (type == EventType.BOWEL_MOVEMENT) ForecastScheduler.onBowelMovementLogged(this)
+        if (type.isBowelMovement) ForecastScheduler.onBowelMovementLogged(this)
         SyncJobService.requestSync(this)
         syncNow()
         Toast.makeText(
@@ -231,7 +241,11 @@ class MainActivity : Activity() {
         recentList.removeAllViews()
         val today = java.time.LocalDate.now()
         val inflater = LayoutInflater.from(this)
-        for (e in eventLog.recent().sortedByDescending { it.occurredAt }.take(RECENT_COUNT)) {
+        val recent = eventLog.recent()
+        val todayEvents = recent.filter { LogStats.day(it.occurredAt) == today }
+        findViewById<TextView>(R.id.today_counts).text =
+            getString(R.string.today_label, LogActivity.countsText(this, LogStats.counts(todayEvents)))
+        for (e in recent.sortedByDescending { it.occurredAt }.take(RECENT_COUNT)) {
             val row = inflater.inflate(R.layout.item_event, recentList, false)
             val date = Instant.ofEpochMilli(e.occurredAt).atZone(ZoneId.systemDefault())
             val dayPrefix = if (date.toLocalDate() == today) "" else
@@ -239,6 +253,12 @@ class MainActivity : Activity() {
             row.findViewById<TextView>(R.id.event_label).setText(e.type.labelRes)
             row.findViewById<TextView>(R.id.event_time).text = dayPrefix + formatMillis(e.occurredAt)
             row.findViewById<ImageButton>(R.id.event_delete).setOnClickListener { confirmDelete(e) }
+            row.setOnClickListener {
+                EventEditor.show(this, e) { _, _ ->
+                    syncNow()
+                    render()
+                }
+            }
             recentList.addView(row)
         }
         findViewById<View>(R.id.recent_header).visibility =

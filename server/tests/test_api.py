@@ -110,3 +110,27 @@ def test_forecast_reports_last_bowel_movement(client):
     put(client, "meal_large", when + timedelta(hours=1))
     got = client.get("/v1/forecast").json()["last_bowel_movement_at"]
     assert abs(datetime.fromisoformat(got) - when) < timedelta(seconds=1)
+
+
+def test_pee_and_accidents(client):
+    now = datetime.now(timezone.utc)
+    for kind in ("urination", "accident_urine", "accident_bm"):
+        assert put(client, kind, now - timedelta(minutes=5)).status_code == 201
+    assert put(client, "accident_other", now).status_code == 422
+    kinds = {e["type"] for e in client.get("/v1/events").json()}
+    assert kinds == {"urination", "accident_urine", "accident_bm"}
+    # A poop accident is a bowel movement as far as alerts are concerned.
+    got = client.get("/v1/forecast").json()["last_bowel_movement_at"]
+    assert abs(datetime.fromisoformat(got) - (now - timedelta(minutes=5))) < timedelta(seconds=1)
+
+
+def test_retroactive_edit(client):
+    eid = str(uuid.uuid4())
+    now = datetime.now(timezone.utc)
+    assert put(client, "urination", now, eid).status_code == 201
+    earlier = now - timedelta(days=30)
+    r = put(client, "accident_urine", earlier, eid)
+    assert r.status_code == 200
+    # Paging back through old history finds the edited entry.
+    page = client.get("/v1/events", params={"until": (now - timedelta(days=7)).isoformat(), "limit": 50}).json()
+    assert [(e["id"], e["type"]) for e in page] == [(eid, "accident_urine")]
