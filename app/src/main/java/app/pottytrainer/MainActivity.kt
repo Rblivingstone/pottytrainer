@@ -124,6 +124,13 @@ class MainActivity : Activity() {
         findViewById<Button>(R.id.open_report).setOnClickListener {
             startActivity(Intent(this, ReportActivity::class.java))
         }
+        findViewById<Button>(R.id.cleanout_laxative).setOnClickListener { logEvent(EventType.LAXATIVE) }
+        findViewById<Button>(R.id.cleanout_end).setOnClickListener { confirmEndCleanout() }
+        findViewById<Button>(R.id.constipation_start).setOnClickListener { confirmStartCleanout() }
+        findViewById<Button>(R.id.constipation_dismiss).setOnClickListener {
+            CareAdvice.snooze(this)
+            render()
+        }
         findViewById<Button>(R.id.add_button).setOnClickListener { showReminderDialog(null) }
         findViewById<Button>(R.id.test_button).setOnClickListener { AnnouncementService.start(this) }
         findViewById<Button>(R.id.exact_fix).setOnClickListener {
@@ -142,6 +149,7 @@ class MainActivity : Activity() {
         applyChanges()
         ForecastScheduler.prefsFor(this).registerOnSharedPreferenceChangeListener(forecastListener)
         eventLogPrefs().registerOnSharedPreferenceChangeListener(forecastListener)
+        CareAdvice.prefsFor(this).registerOnSharedPreferenceChangeListener(forecastListener)
         SyncJobService.ensurePeriodic(this)
         uiHandler.post(liveSync)
     }
@@ -150,6 +158,7 @@ class MainActivity : Activity() {
         uiHandler.removeCallbacks(liveSync)
         ForecastScheduler.prefsFor(this).unregisterOnSharedPreferenceChangeListener(forecastListener)
         eventLogPrefs().unregisterOnSharedPreferenceChangeListener(forecastListener)
+        CareAdvice.prefsFor(this).unregisterOnSharedPreferenceChangeListener(forecastListener)
         super.onPause()
     }
 
@@ -179,7 +188,22 @@ class MainActivity : Activity() {
         return true
     }
 
+    override fun onPrepareOptionsMenu(menu: Menu): Boolean {
+        val active = Cleanout.state(eventLog.recent(), System.currentTimeMillis()) is Cleanout.State.Active
+        menu.findItem(R.id.menu_cleanout)?.setTitle(if (active) R.string.menu_cleanout_end else R.string.menu_cleanout_start)
+        return super.onPrepareOptionsMenu(menu)
+    }
+
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
+        if (item.itemId == R.id.menu_cleanout) {
+            if (Cleanout.state(eventLog.recent(), System.currentTimeMillis()) is Cleanout.State.Active) confirmEndCleanout()
+            else confirmStartCleanout()
+            return true
+        }
+        if (item.itemId == R.id.menu_laxative) {
+            logEvent(EventType.LAXATIVE)
+            return true
+        }
         if (item.itemId == R.id.menu_report) {
             startActivity(Intent(this, ReportActivity::class.java))
             return true
@@ -208,9 +232,30 @@ class MainActivity : Activity() {
             .show()
     }
 
+    private fun confirmStartCleanout() {
+        AlertDialog.Builder(this)
+            .setTitle(R.string.cleanout_start_title)
+            .setMessage(R.string.cleanout_start_message)
+            .setPositiveButton(R.string.cleanout_start_confirm) { _, _ -> logEvent(EventType.CLEANOUT_START) }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    private fun confirmEndCleanout() {
+        AlertDialog.Builder(this)
+            .setTitle(R.string.cleanout_end_title)
+            .setMessage(R.string.cleanout_end_message)
+            .setPositiveButton(R.string.cleanout_end_confirm) { _, _ -> logEvent(EventType.CLEANOUT_END) }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
     private fun logEvent(type: EventType) {
         val e = eventLog.log(type)
-        if (type.isBowelMovement) ForecastScheduler.onBowelMovementLogged(this)
+        if (type.isBowelMovement || type == EventType.CLEANOUT_START) ForecastScheduler.onBowelMovementLogged(this)
+        if (type.isCleanout || type.isBowelMovement) ForecastScheduler.reschedule(this)
+        if (type == EventType.CLEANOUT_START) CareAdvice.onCleanoutStarted(this)
+        if (type.isCleanout) invalidateOptionsMenu()
         SyncJobService.requestSync(this)
         syncNow()
         Toast.makeText(
@@ -227,22 +272,39 @@ class MainActivity : Activity() {
     private fun renderLog() {
         val config = ServerConfig(this)
         val pending = eventLog.pending().size
+        val cleanout = Cleanout.state(eventLog.recent(), System.currentTimeMillis())
         smartStatus.text = when {
             !config.isConfigured -> getString(R.string.smart_not_configured)
+            cleanout is Cleanout.State.Active -> getString(R.string.smart_paused_cleanout)
+            cleanout is Cleanout.State.Settling -> getString(
+                R.string.smart_paused_settling, dayAndTime(cleanout.window.end + Cleanout.SETTLE_MAX_MS),
+            )
             ServerStatus.unauthorized(this) -> getString(R.string.smart_bad_token)
             pending > 0 -> resources.getQuantityString(R.plurals.smart_pending, pending, pending)
             !ServerStatus.lastOk(this) -> getString(R.string.smart_offline)
             !ForecastScheduler.modelReady(this) -> getString(R.string.smart_learning)
             else -> getString(R.string.smart_on)
         }
+        renderCleanout(cleanout)
+        val advice = if (config.isConfigured) CareAdvice.current(this) else null
+        findViewById<View>(R.id.constipation_card).visibility = if (advice != null) View.VISIBLE else View.GONE
+        if (advice != null) {
+            findViewById<TextView>(R.id.constipation_text).text =
+                getString(R.string.constipation_card, advice.reasons.joinToString(" "))
+        }
 
         forecastSection.visibility = if (config.isConfigured) View.VISIBLE else View.GONE
         val window = ForecastScheduler.curveWindowMinutes(this)
         forecastCaption.text = if (window == 60) getString(R.string.forecast_caption_hour)
         else getString(R.string.forecast_caption_minutes, window)
+        val paused = cleanout != Cleanout.State.None || ForecastScheduler.paused(this)
         forecastChart.setData(
-            ForecastScheduler.curve(this),
-            getString(if (ForecastScheduler.modelReady(this)) R.string.chart_waiting else R.string.chart_learning),
+            if (paused) emptyList() else ForecastScheduler.curve(this),
+            getString(when {
+                paused -> R.string.chart_paused
+                ForecastScheduler.modelReady(this) -> R.string.chart_waiting
+                else -> R.string.chart_learning
+            }),
         )
 
         recentList.removeAllViews()
@@ -270,6 +332,30 @@ class MainActivity : Activity() {
         }
         findViewById<View>(R.id.recent_header).visibility =
             if (recentList.childCount > 0) View.VISIBLE else View.GONE
+    }
+
+    private fun renderCleanout(state: Cleanout.State) {
+        val card = findViewById<View>(R.id.cleanout_card)
+        if (state !is Cleanout.State.Active) {
+            card.visibility = View.GONE
+            return
+        }
+        val w = state.window
+        val during = eventLog.recent().filter { w.covers(it.occurredAt) }
+        val doses = during.count { it.type == EventType.LAXATIVE }
+        val bms = during.count { it.type.isBowelMovement }
+        findViewById<TextView>(R.id.cleanout_text).text = getString(
+            R.string.cleanout_active, dayAndTime(w.start),
+            resources.getQuantityString(R.plurals.cleanout_doses, doses, doses),
+            resources.getQuantityString(R.plurals.cleanout_bms, bms, bms),
+        )
+        card.visibility = View.VISIBLE
+    }
+
+    private fun dayAndTime(ms: Long): String {
+        val t = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault())
+        val day = if (t.toLocalDate() == java.time.LocalDate.now()) "" else t.dayOfWeek.getDisplayName(TextStyle.SHORT, locale) + " "
+        return day + formatTime(t.hour, t.minute)
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {

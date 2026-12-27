@@ -16,6 +16,8 @@ data class WatchForecast(
     /** When to show the silent heads-up (likely BM within ~60 min), or null. */
     val likelyAlertAt: Long?,
     val lastBowelMovementAt: Long?,
+    /** True while smart alerts are paused for a constipation clean-out. */
+    val paused: Boolean = false,
 )
 
 /** Read-only HTTPS client for the self-hosted API, using only framework classes. */
@@ -72,6 +74,7 @@ class WatchApi(
                 highAlertAt = alertAt("high"),
                 likelyAlertAt = alertAt("likely"),
                 lastBowelMovementAt = lastBm,
+                paused = !o.isNull("paused") && o.optString("paused").isNotEmpty(),
             )
         }
     }

@@ -69,5 +69,13 @@ class WatchLogicTest {
         val old = WatchApi.parseForecast("""{"generated_at":"2026-12-21T15:00:00Z","model_ready":false,"high":{"alert_at":null},"likely":{"alert_at":null}}""")
         assertNull(old.lastBowelMovementAt)
         assertNull(old.highAlertAt)
+        assertTrue(!old.paused && !f.paused)
+
+        val paused = WatchApi.parseForecast(
+            """{"generated_at":"2026-12-21T15:00:00Z","model_ready":true,"paused":"cleanout","paused_until":null,""" +
+                """"high":{"alert_at":null},"likely":{"alert_at":null}}""",
+        )
+        assertTrue(paused.paused)
+        assertNull(paused.highAlertAt)
     }
 }

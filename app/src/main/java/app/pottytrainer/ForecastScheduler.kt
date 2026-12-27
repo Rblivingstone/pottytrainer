@@ -22,6 +22,7 @@ object ForecastScheduler {
     private val kinds = listOf(ACTION_HIGH to 10, ACTION_LIKELY to 11)
     private const val KEY_CURVE = "curve"
     private const val KEY_CURVE_WINDOW = "curve_window"
+    private const val KEY_PAUSED = "paused"
 
     fun apply(context: Context, f: Forecast) {
         val prefs = prefs(context)
@@ -32,8 +33,10 @@ object ForecastScheduler {
             .putLong(ACTION_LIKELY, f.likelyAlertAt ?: 0L)
             .putString(KEY_CURVE, encodeCurve(f.curve))
             .putInt(KEY_CURVE_WINDOW, f.curveWindowMinutes)
+            .putBoolean(KEY_PAUSED, f.paused != null)
             .apply()
         reschedule(context)
+        CareAdvice.onForecast(context, f.constipation)
     }
 
     /** The last forecast curve (for the chart), or empty if none / stale. */
@@ -60,11 +63,21 @@ object ForecastScheduler {
 
     fun modelReady(context: Context): Boolean = prefs(context).getBoolean("model_ready", false)
 
+    /**
+     * Smart alerts are paused for a clean-out: by this phone's own log (so it
+     * takes effect at once, even offline) or by the server's last forecast.
+     */
+    fun paused(context: Context, now: Long = System.currentTimeMillis()): Boolean =
+        Cleanout.alertsPaused(EventLog(context).recent(), now) ||
+            (prefs(context).getBoolean(KEY_PAUSED, false) &&
+                now - prefs(context).getLong("generated_at", 0L) < FORECAST_MAX_AGE_MS)
+
     /** Re-arms both alerts from the stored forecast (e.g. after reboot or a settings change). */
     fun reschedule(context: Context) {
         val prefs = prefs(context)
         val now = System.currentTimeMillis()
-        val enabled = ScheduleStore(context).masterEnabled && ServerConfig(context).isConfigured
+        val enabled = ScheduleStore(context).masterEnabled && ServerConfig(context).isConfigured &&
+            !Cleanout.alertsPaused(EventLog(context).recent(), now)
         val fresh = now - prefs.getLong("generated_at", 0L) < FORECAST_MAX_AGE_MS
         val lastBm = EventLog(context).lastBowelMovementAt()
         for ((action, _) in kinds) {
@@ -80,7 +93,10 @@ object ForecastScheduler {
         }
     }
 
-    /** A BM was just logged: the old forecast no longer applies until the next sync. */
+    /**
+     * A BM was just logged, or a clean-out started: the old forecast no longer
+     * applies until the next sync.
+     */
     fun onBowelMovementLogged(context: Context) {
         prefs(context).edit().putLong(ACTION_HIGH, 0L).putLong(ACTION_LIKELY, 0L)
             .putString(KEY_CURVE, "[]").apply()
@@ -91,7 +107,8 @@ object ForecastScheduler {
     fun onAlertFired(context: Context, action: String): Boolean {
         val now = System.currentTimeMillis()
         val prefs = prefs(context)
-        val ok = ScheduleStore(context).masterEnabled && prefs.getLong(action, 0L) > 0L
+        val ok = ScheduleStore(context).masterEnabled && prefs.getLong(action, 0L) > 0L &&
+            !Cleanout.alertsPaused(EventLog(context).recent(), now)
         // Consume this forecast; the next sync decides whether another alert is due.
         val editor = prefs.edit().putLong(action, 0L)
         if (ok) editor.putLong("fired_$action", now)

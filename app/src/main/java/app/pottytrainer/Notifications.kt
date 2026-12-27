@@ -14,10 +14,13 @@ object Notifications {
     const val CHANNEL_FALLBACK = "fallback_reminder"
     /** Silent heads-up that a bowel movement is likely within the hour. */
     const val CHANNEL_HEADS_UP = "heads_up"
+    /** Advice for caregivers, e.g. signs of constipation. */
+    const val CHANNEL_CARE = "caregiver_advice"
 
     const val ID_ANNOUNCEMENT = 1001
     const val ID_FALLBACK = 1002
     const val ID_HEADS_UP = 1003
+    const val ID_CONSTIPATION = 1004
 
     fun ensureChannels(context: Context) {
         val nm = context.getSystemService(NotificationManager::class.java)
@@ -41,6 +44,13 @@ object Notifications {
                 context.getString(R.string.channel_heads_up),
                 NotificationManager.IMPORTANCE_LOW, // shown, but never makes a sound
             ).apply { description = context.getString(R.string.channel_heads_up_desc) }
+        )
+        nm.createNotificationChannel(
+            NotificationChannel(
+                CHANNEL_CARE,
+                context.getString(R.string.channel_care),
+                NotificationManager.IMPORTANCE_DEFAULT,
+            ).apply { description = context.getString(R.string.channel_care_desc) }
         )
     }
 
@@ -67,6 +77,32 @@ object Notifications {
     fun postFallback(context: Context, text: String = context.getString(R.string.announcement)) {
         val nm = context.getSystemService(NotificationManager::class.java)
         runCatching { nm.notify(ID_FALLBACK, build(context, CHANNEL_FALLBACK, text)) }
+    }
+
+    /** Caregiver advice: signs of constipation, a clean-out may be needed. */
+    fun postConstipation(context: Context, reasons: List<String>) {
+        val nm = context.getSystemService(NotificationManager::class.java)
+        val text = context.getString(R.string.constipation_body, reasons.joinToString(" "))
+        val n = Notification.Builder(context, CHANNEL_CARE).also { ensureChannels(context) }
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(context.getString(R.string.constipation_title))
+            .setContentText(text)
+            .setStyle(Notification.BigTextStyle().bigText(text))
+            .setCategory(Notification.CATEGORY_RECOMMENDATION)
+            .setContentIntent(
+                PendingIntent.getActivity(
+                    context, 1, Intent(context, MainActivity::class.java),
+                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+                )
+            )
+            .setAutoCancel(true)
+            .setShowWhen(true)
+            .build()
+        runCatching { nm.notify(ID_CONSTIPATION, n) }
+    }
+
+    fun cancelConstipation(context: Context) {
+        context.getSystemService(NotificationManager::class.java).cancel(ID_CONSTIPATION)
     }
 
     /** Silent notification: a bowel movement is likely within the next hour. */

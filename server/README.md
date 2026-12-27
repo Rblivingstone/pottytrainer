@@ -139,6 +139,19 @@ second, even with a year of data). It stays off until at least
 `MIN_BOWEL_MOVEMENTS` (default 10) bowel movements have been logged. The more
 consistently you log meals *and* bowel movements, the better it gets.
 
+**Clean-outs.** A clean-out runs from a `cleanout_start` entry to the next
+`cleanout_end` (or 7 days, if never ended). It and the settling time after it,
+until the first bowel movement (at most 72 hours), are left out of training
+and of the bowel-movement count. During them, `/v1/forecast` returns
+`"paused": "cleanout"` or `"settling"` with no alert times and an empty curve,
+so older apps go quiet too.
+
+**Signs of constipation** (`app/constipation.py`): simple rules comparing the
+last 7 days with the 4 weeks before (days since the last BM, BMs this week,
+poop accidents, drinks). The result is in `/v1/forecast` as `constipation`,
+and phones turn it into a caregiver notification. Set `CONSTIPATION_CHECK=false`
+to turn it off.
+
 **Notifications are generated on the phone.** The app fetches the forecast
 (the times at which alerts are due) and sets local alarms. Nothing goes
 through Google/Firebase or any other push service.
@@ -156,10 +169,10 @@ All endpoints except `/healthz` and `/v1/pair` need `Authorization: Bearer <API_
 | Method & path | Description |
 | --- | --- |
 | `GET /healthz` | Liveness check |
-| `PUT /v1/events/{uuid}` | Create or update an event: `{"type": "meal_large", "occurred_at": "2026-12-20T12:30:00Z"}`. Types: `meal_small`, `meal_medium`, `meal_large`, `snack`, `drink`, `bowel_movement`, `urination`, `accident_urine`, `accident_bm` (an `accident_bm` counts as a bowel movement for the model). PUT an existing UUID to change an entry's type or time. Idempotent: the client picks the UUID, so retries never duplicate. |
+| `PUT /v1/events/{uuid}` | Create or update an event: `{"type": "meal_large", "occurred_at": "2026-12-20T12:30:00Z"}`. Types: `meal_small`, `meal_medium`, `meal_large`, `snack`, `drink`, `bowel_movement`, `urination`, `accident_urine`, `accident_bm` (an `accident_bm` counts as a bowel movement for the model), `laxative`, `cleanout_start`, `cleanout_end`. PUT an existing UUID to change an entry's type or time. Idempotent: the client picks the UUID, so retries never duplicate. |
 | `DELETE /v1/events/{uuid}` | Delete an event (idempotent) |
 | `GET /v1/events?since=&until=&limit=` | List events, newest first |
-| `GET /v1/forecast` | When the high and likely alerts are next due (`alert_at`, or `null`), the 24-hour curve, and `last_bowel_movement_at` |
+| `GET /v1/forecast` | When the high and likely alerts are next due (`alert_at`, or `null`), the 24-hour curve, `last_bowel_movement_at`, `paused` / `paused_until` (clean-outs), and `constipation`: `{"recommend": bool, "reasons": [...], "key": ...}` (`null` if turned off) |
 | `POST /v1/pairing-code` | Issue a one-time 8-digit code for connecting a watch. Valid for 10 minutes; issuing a new code cancels the old one. |
 | `POST /v1/pair` | `{"code": "12345678"}` → `{"token": "..."}`. No token needed. Each code works once, and 5 wrong tries cancel it. |
 | `GET /v1/model` | Model status and coefficients |

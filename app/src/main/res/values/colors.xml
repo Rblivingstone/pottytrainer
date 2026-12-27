@@ -9,4 +9,7 @@
     <color name="pee">#F5D547</color>
     <color name="accident_button">#F3C6BF</color>
     <color name="accident">#D9534F</color>
+    <color name="cleanout_bg">#E8EAF6</color>
+    <color name="cleanout_text">#283593</color>
+    <color name="cleanout_button">#C5CAE9</color>
 </resources>

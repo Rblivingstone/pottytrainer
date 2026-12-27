@@ -19,6 +19,13 @@ Features (all computed from events strictly before t):
     with 3 h and 12 h time constants (slower transit)
   * drink load (1 h time constant)
   * time of day (sin/cos), since many children have a daily rhythm
+
+Constipation clean-outs (laxatives and many bowel movements over a day or
+two) are marked with `cleanout_start` / `cleanout_end` entries. The clean-out
+itself, and the settling period after it until the first bowel movement (at
+most 72 h), are left out of training and the BM count, and smart alerts are
+paused during them: the timing of bowel movements then says nothing about
+the child's usual pattern.
 """
 from __future__ import annotations
 
@@ -42,10 +49,19 @@ ACCIDENT_BM = "accident_bm"
 # A poop accident is still a bowel movement, so the model counts it as one.
 BM_TYPES = frozenset({BOWEL_MOVEMENT, ACCIDENT_BM})
 # Tracked for the log, not used by the bowel-movement model.
-OTHER_TYPES = ("urination", "accident_urine")
+LAXATIVE = "laxative"
+CLEANOUT_START = "cleanout_start"
+CLEANOUT_END = "cleanout_end"
+OTHER_TYPES = ("urination", "accident_urine", LAXATIVE, CLEANOUT_START, CLEANOUT_END)
 FOOD_WEIGHTS = {"snack": 0.5, "meal_small": 1.0, "meal_medium": 2.0, "meal_large": 3.0}
 DRINK_WEIGHTS = {"drink": 1.0}
 EVENT_TYPES = (BOWEL_MOVEMENT, ACCIDENT_BM, *FOOD_WEIGHTS, *DRINK_WEIGHTS, *OTHER_TYPES)
+
+# A clean-out with no end entry ends by itself after this long, so a forgotten
+# "End" doesn't pause alerts forever. After the end, the model waits for the
+# first bowel movement, but at most this long.
+CLEANOUT_MAX_SECONDS = 7 * 24 * 3600
+SETTLE_MAX_SECONDS = 72 * 3600
 
 FOOD_PEAK_HOURS = 0.5            # gastrocolic reflex: peaks ~30 min after eating
 FOOD_TAUS_HOURS = (3.0, 12.0)     # slower transit
@@ -95,6 +111,77 @@ def _local_hours(times: np.ndarray, tz: ZoneInfo) -> np.ndarray:
     return out
 
 
+@dataclass(frozen=True)
+class Cleanout:
+    start: float
+    end: float       # the end entry, or start + 7 days if there is none
+    ended: bool      # True if closed by an end entry
+    resume: float    # first BM after `end`, or end + 72 h, whichever comes first
+
+    def excludes(self, t: float) -> bool:
+        return self.start <= t < self.resume
+
+
+def cleanouts(events: Sequence[Event]) -> list[Cleanout]:
+    """
+    Pair clean-out start/end entries into periods. A start while one is open
+    is ignored, as is an end with none open; a clean-out with no end closes
+    itself after CLEANOUT_MAX_SECONDS. (Mirrored in the app's Cleanout.kt.)
+    """
+    order = {CLEANOUT_START: 0, CLEANOUT_END: 1}
+    marks = sorted(((e.occurred_at, order[e.type]) for e in events if e.type in order))
+    periods: list[tuple[float, float, bool]] = []
+    open_at: float | None = None
+    for t, kind in marks:
+        if open_at is not None and t >= open_at + CLEANOUT_MAX_SECONDS:
+            periods.append((open_at, open_at + CLEANOUT_MAX_SECONDS, False))
+            open_at = None
+        if kind == 0 and open_at is None:
+            open_at = t
+        elif kind == 1 and open_at is not None:
+            periods.append((open_at, t, True))
+            open_at = None
+    if open_at is not None:
+        periods.append((open_at, open_at + CLEANOUT_MAX_SECONDS, False))
+    bms = np.array(sorted(e.occurred_at for e in events if e.type in BM_TYPES), dtype=float)
+    out = []
+    for start, end, ended in periods:
+        i = np.searchsorted(bms, end, side="right")
+        cap = end + SETTLE_MAX_SECONDS
+        resume = min(float(bms[i]), cap) if i < len(bms) else cap
+        out.append(Cleanout(start, end, ended, resume))
+    return out
+
+
+def excluded_bins(times: np.ndarray, periods: Sequence[Cleanout]) -> np.ndarray:
+    """True for every 5-minute bin that overlaps a clean-out or its settling period."""
+    times = np.asarray(times, dtype=float)
+    mask = np.zeros(len(times), dtype=bool)
+    for c in periods:
+        mask |= (times + BIN_SECONDS > c.start) & (times < c.resume)
+    return mask
+
+
+def pause_state(events: Sequence[Event], now: float) -> tuple[str | None, float | None]:
+    """
+    Whether smart alerts are paused at `now`: ("cleanout", None) during a
+    clean-out, ("settling", latest resume time) after one until the first
+    bowel movement, else (None, None).
+    """
+    for c in cleanouts(events):
+        if c.start <= now < c.end:
+            return "cleanout", None
+        if c.end <= now < c.resume:
+            return "settling", c.end + SETTLE_MAX_SECONDS
+    return None, None
+
+
+def countable_bowel_movements(events: Sequence[Event]) -> int:
+    """BMs outside clean-outs and their settling periods."""
+    periods = cleanouts(events)
+    return sum(1 for e in events if e.type in BM_TYPES and not any(c.excludes(e.occurred_at) for c in periods))
+
+
 def features(times: np.ndarray, events: Sequence[Event], tz: ZoneInfo) -> tuple[np.ndarray, np.ndarray]:
     """
     Raw feature matrix for each time in `times` (sorted, epoch seconds), using
@@ -131,7 +218,7 @@ def features(times: np.ndarray, events: Sequence[Event], tz: ZoneInfo) -> tuple[
 
 
 def training_rows(events: Sequence[Event], tz: ZoneInfo) -> tuple[np.ndarray, np.ndarray]:
-    """Person-period rows from the first BM until the last logged event."""
+    """Person-period rows from the first BM until the last logged event, minus clean-outs."""
     bms = np.array(sorted(e.occurred_at for e in events if e.type in BM_TYPES), dtype=float)
     if len(bms) == 0:
         return np.empty((0, len(FEATURE_NAMES))), np.empty(0)
@@ -143,6 +230,7 @@ def training_rows(events: Sequence[Event], tz: ZoneInfo) -> tuple[np.ndarray, np
     y = (np.searchsorted(bms, times + BIN_SECONDS, side="left")
          - np.searchsorted(bms, times, side="left")) > 0
     X, valid = features(times, events, tz)
+    valid &= ~excluded_bins(times, cleanouts(events))
     return X[valid], y[valid].astype(float)
 
 
@@ -221,7 +309,7 @@ class Model:
 
 
 def train(events: Sequence[Event], tz: ZoneInfo, min_bowel_movements: int = 10, l2: float = 1.0) -> Model:
-    n_bm = sum(1 for e in events if e.type in BM_TYPES)
+    n_bm = countable_bowel_movements(events)
     if n_bm < max(min_bowel_movements, 2):
         return Model(ready=False, n_bowel_movements=n_bm)
     X, y = training_rows(events, tz)

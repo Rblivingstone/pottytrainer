@@ -55,6 +55,9 @@
     <string name="log_pee">Pee</string>
     <string name="log_accident_pee">Accident (pee)</string>
     <string name="log_accident_bm">Accident (BM)</string>
+    <string name="log_laxative">Laxative given</string>
+    <string name="log_cleanout_start">Clean-out started</string>
+    <string name="log_cleanout_end">Clean-out ended</string>
     <string name="logged">Logged %1$s at %2$s</string>
     <string name="recent_header">Recent (everyone)</string>
     <string name="delete_confirm">Delete %1$s at %2$s? It will be removed for everyone using this server.</string>
@@ -69,12 +72,42 @@
     <string name="smart_offline">Smart alerts: can\'t reach your server right now.</string>
     <string name="smart_learning">Smart alerts are learning. Keep logging meals and bowel movements.</string>
     <string name="smart_on">Smart alerts are on.</string>
+    <string name="smart_paused_cleanout">Smart alerts are paused during the clean-out. Scheduled reminders still play.</string>
+    <string name="smart_paused_settling">Smart alerts resume after the next bowel movement (by %1$s at the latest).</string>
+    <string name="chart_paused">Paused during the clean-out</string>
+    <string name="menu_cleanout_start">Start constipation clean-out</string>
+    <string name="menu_cleanout_end">End clean-out</string>
+    <string name="menu_laxative">Log laxative dose</string>
+    <string name="cleanout_start_title">Start a clean-out?</string>
+    <string name="cleanout_start_message">Use this when laxatives are given to clear constipation and many bowel movements are expected.\n\nWhile it lasts, and after it until the next bowel movement, smart alerts are paused for every phone and watch, and the monthly report leaves this stretch out of its rates, charts and models. Scheduled reminders still play.\n\nKeep logging each bowel movement and laxative dose. Tap End once bowel movements have settled down, not when the last dose is given. If nobody ends it, it ends by itself after 7 days.</string>
+    <string name="cleanout_start_confirm">Start now</string>
+    <string name="cleanout_end_title">End the clean-out?</string>
+    <string name="cleanout_end_message">Smart alerts resume after the next bowel movement, or after 3 days if there isn\'t one.</string>
+    <string name="cleanout_end_confirm">End now</string>
+    <string name="cleanout_active">Clean-out since %1$s · %2$s · %3$s</string>
+    <plurals name="cleanout_doses">
+        <item quantity="one">%d laxative dose</item>
+        <item quantity="other">%d laxative doses</item>
+    </plurals>
+    <plurals name="cleanout_bms">
+        <item quantity="one">%d bowel movement</item>
+        <item quantity="other">%d bowel movements</item>
+    </plurals>
+    <string name="cleanout_laxative">Laxative given</string>
+    <string name="cleanout_end">End clean-out</string>
 
     <!-- Forecast alerts -->
     <string name="alert_high">High chance of a bowel movement in the next 15 minutes</string>
     <string name="alert_likely">A bowel movement is likely within the next hour</string>
     <string name="channel_heads_up">Heads-up</string>
     <string name="channel_heads_up_desc">Silent notice that a bowel movement is likely within the hour.</string>
+    <string name="channel_care">Caregiver advice</string>
+    <string name="channel_care_desc">Signs of constipation, when a clean-out may be needed.</string>
+    <string name="constipation_title">Signs of constipation</string>
+    <string name="constipation_body">%1$s A clean-out may help. Check with the child\'s doctor, or follow the plan they gave you.</string>
+    <string name="constipation_card">Signs of constipation. %1$s A clean-out may help: check with the child\'s doctor, or follow the plan they gave you.</string>
+    <string name="constipation_start">Start clean-out</string>
+    <string name="constipation_dismiss">Not now</string>
 
     <!-- Settings -->
     <string name="settings">Settings</string>
@@ -122,6 +155,7 @@
     <string name="filter_bm">Bowel movements</string>
     <string name="filter_accidents">Accidents</string>
     <string name="filter_food">Food and drink</string>
+    <string name="filter_cleanout">Clean-outs and laxatives</string>
     <string name="edit_title">Change entry</string>
     <string name="edit_add_title">Add past entry</string>
     <string name="edit_future">That time is in the future.</string>

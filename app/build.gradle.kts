@@ -17,7 +17,7 @@ android {
         targetSdk = 35
         // CI sets VERSION_CODE so every published build is an upgrade over the last.
         versionCode = System.getenv("VERSION_CODE")?.toIntOrNull() ?: 3
-        versionName = "2.2"
+        versionName = "2.3"
     }
 
     signingConfigs {
@@ -59,4 +59,6 @@ android {
 // standard library and the Android framework itself.
 dependencies {
     testImplementation("junit:junit:4.13.2")
+    // The real org.json for unit tests (Android's copy is only stubs off-device). Not shipped in the APK.
+    testImplementation("org.json:json:20240303")
 }

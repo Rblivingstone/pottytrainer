@@ -1,5 +1,6 @@
 package app.pottytrainer.report
 
+import app.pottytrainer.Cleanout
 import app.pottytrainer.EventType
 import app.pottytrainer.LoggedEvent
 import java.time.DayOfWeek
@@ -26,6 +27,12 @@ data class PeriodSummary(
     val drinks: Int,
     val accidentFreeDays: Int,
     val longestAccidentFreeStreak: Int,
+    /** Pees and BMs per day with entries, over days not touched by a clean-out. */
+    val peePerDay: Double = Double.NaN,
+    val bmPerDay: Double = Double.NaN,
+    val laxatives: Int = 0,
+    /** Days that overlap a clean-out (left out of per-day figures). */
+    val cleanoutDays: Int = 0,
 ) {
     val pee get() = pottyPee + accidentPee
     val bm get() = pottyBm + accidentBm
@@ -44,10 +51,26 @@ data class DayRow(
     val meals: Int,
     val drinks: Int,
     val weekend: Boolean,
+    /** The day overlaps a constipation clean-out; it's left out of per-day figures. */
+    val cleanout: Boolean = false,
+    val laxatives: Int = 0,
 ) {
     val trips get() = pottyPee + pottyBm + accidentPee + accidentBm
     val accidents get() = accidentPee + accidentBm
 }
+
+/** One constipation clean-out that touches the month, with what happened during it. */
+data class CleanoutSummary(
+    val window: Cleanout.Window,
+    val ongoing: Boolean,
+    val laxatives: Int,
+    val bms: Int,
+    val bmAccidents: Int,
+    val pees: Int,
+    val peeAccidents: Int,
+    /** Hours from the end to the first bowel movement afterwards, or null if none (yet) within 72 h. */
+    val firstBmAfterHours: Double?,
+)
 
 /** A model section: the fit, or why there isn't one. */
 data class ModelResult(val fit: Stats.Fit?, val reason: String? = null)
@@ -83,38 +106,44 @@ class MonthlyAnalysis(
     private val events = allEvents.sortedBy { it.occurredAt }
     val inMonth = events.filter { it.occurredAt in start until end }
 
-    val trips: List<Elimination> = eliminations(inMonth)
-    private val prevTrips = eliminations(events.filter { it.occurredAt in prevStart until start })
+    // ------------------------------------------------------------ clean-outs
 
-    val days: List<DayRow> = (1..lastDay).map { d ->
-        val dayEvents = inMonth.filter { localDay(it.occurredAt) == d }
-        val date = month.atDay(d)
-        DayRow(
-            day = d,
-            hasData = dayEvents.isNotEmpty(),
-            pottyPee = dayEvents.count { it.type == EventType.URINATION },
-            pottyBm = dayEvents.count { it.type == EventType.BOWEL_MOVEMENT },
-            accidentPee = dayEvents.count { it.type == EventType.ACCIDENT_URINE },
-            accidentBm = dayEvents.count { it.type == EventType.ACCIDENT_BM },
-            meals = dayEvents.count { it.type in FOOD },
-            drinks = dayEvents.count { it.type == EventType.DRINK },
-            weekend = date.dayOfWeek == DayOfWeek.SATURDAY || date.dayOfWeek == DayOfWeek.SUNDAY,
+    /** Every clean-out in the fetched log (it starts up to a week before last month). */
+    private val windows: List<Cleanout.Window> = Cleanout.windows(events)
+
+    /** During a clean-out itself: left out of success rates and accident figures. */
+    private fun inCleanout(t: Long) = windows.any { it.covers(t) }
+
+    /** Whether a stretch overlaps a clean-out itself. */
+    private fun spansCleanout(a: Long, b: Long) = windows.any { b >= it.start && a <= it.end }
+
+    /** Whether a stretch overlaps a clean-out or its settling period: left out of BM-timing figures. */
+    private fun spansSettling(a: Long, b: Long) = windows.any { it.overlaps(a, b) }
+
+    /** Clean-outs (or their settling periods) that touch this month, oldest first. */
+    val cleanouts: List<CleanoutSummary> = windows.filter { it.start < end && it.resume > start }.map { w ->
+        val during = events.filter { w.covers(it.occurredAt) }
+        val firstBm = events.firstOrNull { it.type.isBowelMovement && it.occurredAt > w.end }?.occurredAt
+        CleanoutSummary(
+            window = w,
+            ongoing = !w.ended && now < w.end,
+            laxatives = during.count { it.type == EventType.LAXATIVE },
+            bms = during.count { it.type.isBowelMovement },
+            bmAccidents = during.count { it.type == EventType.ACCIDENT_BM },
+            pees = during.count { it.type == EventType.URINATION || it.type == EventType.ACCIDENT_URINE },
+            peeAccidents = during.count { it.type == EventType.ACCIDENT_URINE },
+            firstBmAfterHours = firstBm?.takeIf { it - w.end <= Cleanout.SETTLE_MAX_MS }?.let { (it - w.end) / 3.6e6 },
         )
     }
 
+    val trips: List<Elimination> = eliminations(inMonth).filter { !inCleanout(it.at) }
+
+    val days: List<DayRow> = dayRows(month, inMonth, lastDay)
+
     val summary: PeriodSummary = summarize(days)
-    val previous: PeriodSummary = summarize(
-        events.filter { it.occurredAt in prevStart until start }.let { prev ->
-            val ym = month.minusMonths(1)
-            (1..ym.lengthOfMonth()).map { d ->
-                val de = prev.filter { Instant.ofEpochMilli(it.occurredAt).atZone(zone).dayOfMonth == d }
-                DayRow(d, de.isNotEmpty(), de.count { it.type == EventType.URINATION },
-                    de.count { it.type == EventType.BOWEL_MOVEMENT }, de.count { it.type == EventType.ACCIDENT_URINE },
-                    de.count { it.type == EventType.ACCIDENT_BM }, de.count { it.type in FOOD },
-                    de.count { it.type == EventType.DRINK }, false)
-            }
-        },
-    )
+    val previous: PeriodSummary = month.minusMonths(1).let { ym ->
+        summarize(dayRows(ym, events.filter { it.occurredAt in prevStart until start }, ym.lengthOfMonth()))
+    }
 
     /** Overall success (on the potty / all trips): this month vs last month. */
     val successChange: Stats.Diff =
@@ -122,19 +151,22 @@ class MonthlyAnalysis(
 
     // ------------------------------------------------------------ control charts
 
-    private val tripDays = days.filter { it.trips > 0 }
+    private val tripDays = days.filter { it.trips > 0 && !it.cleanout }
     val pChartDays: List<Int> = tripDays.map { it.day }
     val pChart: Stats.ControlChart =
         Stats.pChart(tripDays.map { it.accidents }.toIntArray(), tripDays.map { it.trips }.toIntArray())
 
-    private val dataDays = days.filter { it.hasData }
+    private val dataDays = days.filter { it.hasData && !it.cleanout }
     val cChartDays: List<Int> = dataDays.map { it.day }
     val cChart: Stats.ControlChart = Stats.cChart(dataDays.map { it.accidents }.toIntArray())
 
-    /** Hours between consecutive bowel movements (any BM, accident or not) ending in this month. */
+    /**
+     * Hours between consecutive bowel movements (any BM, accident or not) ending in this month,
+     * leaving out gaps that touch a clean-out or the settling period after it.
+     */
     val bmIntervals: List<Pair<Long, Double>> = run {
         val bms = events.filter { it.type.isBowelMovement && it.occurredAt < end }.map { it.occurredAt }
-        bms.zipWithNext().filter { it.second >= start }.map { (a, b) -> b to (b - a) / 3.6e6 }
+        bms.zipWithNext().filter { (a, b) -> b >= start && !spansSettling(a, b) }.map { (a, b) -> b to (b - a) / 3.6e6 }
     }
     val bmChart: Stats.ControlChart = Stats.xmrChart(bmIntervals.map { it.second }.toDoubleArray())
 
@@ -144,6 +176,7 @@ class MonthlyAnalysis(
 
     /** Minutes between consecutive pees (potty or accident) on the same waking stretch (< 8 h). */
     val peeIntervalsMin: DoubleArray = trips.filter { !it.isBm }.zipWithNext()
+        .filter { (a, b) -> !spansCleanout(a.at, b.at) }
         .map { (a, b) -> (b.at - a.at) / 60_000.0 }.filter { it < 8 * 60 }.toDoubleArray()
 
     /** For each BM, minutes since the most recent meal or snack (within 6 h). */
@@ -161,7 +194,7 @@ class MonthlyAnalysis(
         val observed = MutableList(gaps.size) { true }
         val lastBm = events.lastOrNull { it.type.isBowelMovement && it.occurredAt < end }?.occurredAt
         val censorAt = min(end, now)
-        if (lastBm != null && lastBm >= start && censorAt > lastBm) {
+        if (lastBm != null && lastBm >= start && censorAt > lastBm && !spansSettling(lastBm, censorAt)) {
             gaps += (censorAt - lastBm) / 3.6e6
             observed += false
         }
@@ -179,13 +212,14 @@ class MonthlyAnalysis(
     /** Logistic regression: what makes a trip an accident rather than a potty success? */
     val accidentModel: ModelResult = run {
         val prior = events.filter { it.occurredAt < end }
-        val all = eliminations(prior)
+        val all = eliminations(prior).filter { !inCleanout(it.at) }
         val drinks = prior.filter { it.type == EventType.DRINK }.map { it.occurredAt }
         val rows = mutableListOf<DoubleArray>()
         val y = mutableListOf<Double>()
         for ((i, t) in all.withIndex()) {
             if (t.at < start) continue
             val prev = all.getOrNull(i - 1) ?: continue
+            if (spansCleanout(prev.at, t.at)) continue
             val hoursSince = min((t.at - prev.at) / 3.6e6, 12.0)
             val weeks = (t.at - start) / (7 * 864e5)
             val recentDrinks = drinks.count { it in (t.at - 2 * 3_600_000)..<t.at }.toDouble()
@@ -241,7 +275,7 @@ class MonthlyAnalysis(
 
     private fun fitHazard(now: Long): HazardResult {
         val bms = events.filter { it.type.isBowelMovement }.map { it.occurredAt }
-        val monthBms = bms.count { it in start until end }
+        val monthBms = bms.count { it in start until end && windows.none { w -> w.excludes(it) } }
         if (monthBms < 8) return HazardResult(null, "Needs at least 8 bowel movements this month (has $monthBms).")
         val food = events.filter { it.type in FOOD }.map { it.occurredAt to FOOD_WEIGHT.getValue(it.type) }
         val drinks = events.filter { it.type == EventType.DRINK }.map { it.occurredAt to 1.0 }
@@ -255,6 +289,8 @@ class MonthlyAnalysis(
         var bi = 0
         for ((idx, t) in times.withIndex()) {
             while (bi < bms.size && bms[bi] < t) bi++
+            // As on the server: no rows from a clean-out or before the first BM after it.
+            if (windows.any { t + BIN > it.start && t < it.resume }) continue
             val last = bms.getOrNull(bi - 1) ?: continue
             val hours = (t - last) / 3.6e6
             if (hours > 48) continue
@@ -316,8 +352,30 @@ class MonthlyAnalysis(
 
     private fun localHours(at: Long): Double = Instant.ofEpochMilli(at).atZone(zone).let { it.hour + it.minute / 60.0 }
 
+    /** Day rows for [ym]; events during a clean-out aren't counted, and days touching one are flagged. */
+    private fun dayRows(ym: YearMonth, monthEvents: List<LoggedEvent>, lastDay: Int): List<DayRow> = (1..lastDay).map { d ->
+        val date = ym.atDay(d)
+        val dayStart = date.atStartOfDay(zone).toInstant().toEpochMilli()
+        val dayEnd = date.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+        val all = monthEvents.filter { it.occurredAt in dayStart until dayEnd }
+        val de = all.filter { !inCleanout(it.occurredAt) }
+        DayRow(
+            day = d,
+            hasData = all.isNotEmpty(),
+            pottyPee = de.count { it.type == EventType.URINATION },
+            pottyBm = de.count { it.type == EventType.BOWEL_MOVEMENT },
+            accidentPee = de.count { it.type == EventType.ACCIDENT_URINE },
+            accidentBm = de.count { it.type == EventType.ACCIDENT_BM },
+            meals = all.count { it.type in FOOD },
+            drinks = all.count { it.type == EventType.DRINK },
+            weekend = date.dayOfWeek == DayOfWeek.SATURDAY || date.dayOfWeek == DayOfWeek.SUNDAY,
+            cleanout = windows.any { it.start < dayEnd && it.end >= dayStart },
+            laxatives = all.count { it.type == EventType.LAXATIVE },
+        )
+    }
+
     private fun summarize(rows: List<DayRow>): PeriodSummary {
-        val withData = rows.filter { it.hasData }
+        val withData = rows.filter { it.hasData && !it.cleanout }
         return PeriodSummary(
             daysWithData = withData.size,
             pottyPee = rows.sumOf { it.pottyPee },
@@ -327,7 +385,12 @@ class MonthlyAnalysis(
             meals = rows.sumOf { it.meals },
             drinks = rows.sumOf { it.drinks },
             accidentFreeDays = withData.count { it.accidents == 0 },
-            longestAccidentFreeStreak = Stats.longestRun(rows.map { it.hasData && it.accidents == 0 }),
+            // Clean-out days neither break nor extend a streak.
+            longestAccidentFreeStreak = Stats.longestRun(rows.filter { !it.cleanout }.map { it.hasData && it.accidents == 0 }),
+            peePerDay = if (withData.isEmpty()) Double.NaN else withData.sumOf { it.pottyPee + it.accidentPee }.toDouble() / withData.size,
+            bmPerDay = if (withData.isEmpty()) Double.NaN else withData.sumOf { it.pottyBm + it.accidentBm }.toDouble() / withData.size,
+            laxatives = rows.sumOf { it.laxatives },
+            cleanoutDays = rows.count { it.cleanout },
         )
     }
 

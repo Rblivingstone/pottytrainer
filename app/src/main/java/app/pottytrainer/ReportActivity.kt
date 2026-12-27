@@ -100,7 +100,8 @@ class ReportActivity : Activity() {
         worker.execute {
             val zone = ZoneId.systemDefault()
             val config = ServerConfig(app)
-            val from = target.minusMonths(1).atDay(1).atStartOfDay(zone).toInstant().toEpochMilli() - 48 * 3_600_000L
+            val from = target.minusMonths(1).atDay(1).atStartOfDay(zone).toInstant().toEpochMilli() -
+                (Cleanout.MAX_MS + 24 * 3_600_000L) // a clean-out that started before last month, and 48 h of history
             val to = target.plusMonths(1).atDay(1).atStartOfDay(zone).toInstant().toEpochMilli()
             var note: String? = null
             val fetched = if (config.isConfigured) {
