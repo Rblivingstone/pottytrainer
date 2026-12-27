@@ -116,6 +116,9 @@ child's own usual pattern over the previous four weeks:
 - 2 or fewer bowel movements in the last 7 days, or less than half the usual number
 - more poop accidents than usual (frequent small accidents can be leakage
   around a blockage)
+- more pee accidents than usual over the last 3 days, as a share of all pees
+  (a full bowel presses on the bladder). This only adds weight to another
+  sign, since illness or a bladder infection can do the same.
 - fewer drinks than usual (this only adds weight to another sign)
 
 When enough of these add up, every caregiver's phone gets a **Signs of

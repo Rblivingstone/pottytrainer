@@ -10,6 +10,9 @@ four weeks before), rather than a fitted model:
   * BMs at less than half the child's usual rate
   * more poop accidents than usual: frequent small accidents can be overflow
     soiling around a blockage
+  * more pee accidents than usual: a full bowel presses on the bladder
+    (only adds weight to another sign, since illness or a bladder infection
+    can do the same)
   * fewer drinks logged than usual (only adds weight to another sign)
 
 It stays silent when it can't tell "no BM" from "nobody is logging" (no
@@ -30,6 +33,7 @@ BASELINE_DAYS = 28
 MIN_HISTORY_DAYS = 14
 MIN_BASELINE_BMS = 7
 MIN_LOGGED_RECENT_DAYS = 6
+PEE_WINDOW_DAYS = 3
 AFTER_CLEANOUT_DAYS = 7
 THRESHOLD = 3  # points needed, including at least one sign about BM frequency
 
@@ -70,6 +74,8 @@ def assess(events: Sequence[Event], now: float) -> Assessment:
     bms = sorted(e.occurred_at for e in past if e.type in m.BM_TYPES and not excluded(e.occurred_at))
     bm_accidents = [e.occurred_at for e in past if e.type == m.ACCIDENT_BM and not excluded(e.occurred_at)]
     drinks = [e.occurred_at for e in past if e.type in m.DRINK_WEIGHTS]
+    pees = [(e.occurred_at, e.type == "accident_urine") for e in past
+            if e.type in ("urination", "accident_urine") and not excluded(e.occurred_at)]
 
     # Baseline: days in the four weeks before that had any entry and no clean-out.
     base_days = {int(e.occurred_at // DAY) for e in past
@@ -110,6 +116,18 @@ def assess(events: Sequence[Event], now: float) -> Assessment:
         score += 2
         reasons.append(f"{_plural(recent_accidents, 'poop accident')} this week, usually about {round(usual_accidents)}. "
                        "Frequent small accidents can be leakage around a blockage.")
+
+    # Pee accidents, as a share of all pees (so busier days don't count as worse).
+    base_pees = [acc for t, acc in pees if base_from <= t < recent_from]
+    recent_pees = [acc for t, acc in pees if t >= now - PEE_WINDOW_DAYS * DAY]
+    if len(base_pees) >= 20 and len(recent_pees) >= 6 and score > 0:
+        usual_share = sum(base_pees) / len(base_pees)
+        share = sum(recent_pees) / len(recent_pees)
+        if sum(recent_pees) >= 2 and share >= 2 * usual_share and share - usual_share >= 0.15:
+            score += 1
+            reasons.append(f"More pee accidents than usual: {sum(recent_pees)} of {len(recent_pees)} pees in the "
+                           f"last {PEE_WINDOW_DAYS} days ({share:.0%}), usually about {usual_share:.0%}. "
+                           "A full bowel can press on the bladder.")
 
     recent_drinks = sum(1 for t in drinks if t >= now - 3 * DAY) / 3
     if base_drink_rate >= 2 and recent_drinks < 0.5 * base_drink_rate and score > 0:

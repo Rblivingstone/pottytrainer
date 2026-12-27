@@ -62,3 +62,44 @@ def test_silent_during_and_after_a_cleanout():
 def test_silent_without_enough_history():
     events = without_bms(simulate(days=10, seed=16), after=days_in(5))
     assert not c.assess(events, days_in(9) + 0.75 * DAY).recommend
+
+
+def with_pees(events, days: int, recent_from: float | None = None, seed: int = 0):
+    """About 7 pees a day; 10% accidents, or 40% from `recent_from` on."""
+    import numpy as np
+    rng = np.random.default_rng(seed)
+    out = list(events)
+    for d in range(days):
+        for h in (7.5, 9.5, 11.5, 13.5, 15.5, 17.5, 19.5):
+            t = days_in(d) + h * 3600 + rng.uniform(-900, 900)
+            rate = 0.4 if recent_from is not None and t >= recent_from else 0.1
+            out.append(Event(str(uuid.uuid4()), "accident_urine" if rng.random() < rate else "urination", t))
+    return sorted(out, key=lambda e: e.occurred_at)
+
+
+def test_pee_accidents_add_weight_to_a_long_gap():
+    now = days_in(39) + 0.4 * DAY
+    base = without_bms(simulate(days=40, seed=17), after=days_in(36))
+    gap_only = c.assess(with_pees(base, 40), now)
+    assert gap_only.score == 2 and not gap_only.recommend  # 3 days without a BM: borderline on its own
+    a = c.assess(with_pees(base, 40, recent_from=now - 3 * DAY), now)
+    assert a.recommend
+    assert any(r.startswith("More pee accidents than usual") for r in a.reasons)
+
+
+def test_pee_accidents_alone_are_not_enough():
+    events = with_pees(simulate(days=40, seed=18), 40, recent_from=days_in(36))
+    a = c.assess(events, days_in(39) + 0.75 * DAY)
+    assert not a.recommend and a.score == 0
+
+
+def test_improving_child_is_not_flagged():
+    # Fewer pee accidents than usual is good news, never a sign.
+    import numpy as np
+    rng = np.random.default_rng(3)
+    events = simulate(days=40, seed=19)
+    events += [Event(str(uuid.uuid4()), "accident_urine" if rng.random() < 0.5 - 0.012 * d else "urination",
+                     days_in(d) + h * 3600) for d in range(40) for h in (8, 10, 12, 14, 16, 18, 20)]
+    events.sort(key=lambda e: e.occurred_at)
+    for d in range(16, 40):
+        assert not c.assess(events, days_in(d) + 0.75 * DAY).recommend

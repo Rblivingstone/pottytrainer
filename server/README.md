@@ -148,7 +148,8 @@ so older apps go quiet too.
 
 **Signs of constipation** (`app/constipation.py`): simple rules comparing the
 last 7 days with the 4 weeks before (days since the last BM, BMs this week,
-poop accidents, drinks). The result is in `/v1/forecast` as `constipation`,
+poop accidents, the share of pees that were accidents in the last 3 days,
+drinks). The result is in `/v1/forecast` as `constipation`,
 and phones turn it into a caregiver notification. Set `CONSTIPATION_CHECK=false`
 to turn it off.
 
