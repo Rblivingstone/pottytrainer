@@ -16,6 +16,7 @@ enum class LogFilter(val labelRes: Int, val matches: (EventType) -> Boolean) {
     BM(R.string.filter_bm, { it.isBowelMovement }),
     ACCIDENTS(R.string.filter_accidents, { it.isAccident }),
     FOOD(R.string.filter_food, { it in setOf(EventType.MEAL_SMALL, EventType.MEAL_MEDIUM, EventType.MEAL_LARGE, EventType.SNACK, EventType.DRINK) }),
+    CLEANOUT(R.string.filter_cleanout, { it.isCleanout }),
 }
 
 /** Pure helpers for the log screens (unit-tested). */

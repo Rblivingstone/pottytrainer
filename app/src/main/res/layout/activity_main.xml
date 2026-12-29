@@ -115,6 +115,70 @@
                 android:text="@string/log_accident_bm" />
         </LinearLayout>
 
+        <LinearLayout
+            android:id="@+id/constipation_card"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:background="@color/warning_bg"
+            android:orientation="vertical"
+            android:padding="12dp"
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/constipation_text"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:textAppearance="?android:attr/textAppearanceSmall"
+                android:textColor="@color/warning_text" />
+
+            <LinearLayout style="@style/LogRow" android:layout_marginTop="8dp">
+
+                <Button
+                    android:id="@+id/constipation_start"
+                    style="@style/LogButton"
+                    android:backgroundTint="@color/cleanout_button"
+                    android:text="@string/constipation_start" />
+
+                <Button
+                    android:id="@+id/constipation_dismiss"
+                    style="@style/LogButton"
+                    android:text="@string/constipation_dismiss" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/cleanout_card"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:background="@color/cleanout_bg"
+            android:orientation="vertical"
+            android:padding="12dp"
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/cleanout_text"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:textAppearance="?android:attr/textAppearanceSmall"
+                android:textColor="@color/cleanout_text" />
+
+            <LinearLayout style="@style/LogRow" android:layout_marginTop="8dp">
+
+                <Button
+                    android:id="@+id/cleanout_laxative"
+                    style="@style/LogButton"
+                    android:backgroundTint="@color/cleanout_button"
+                    android:text="@string/cleanout_laxative" />
+
+                <Button
+                    android:id="@+id/cleanout_end"
+                    style="@style/LogButton"
+                    android:text="@string/cleanout_end" />
+            </LinearLayout>
+        </LinearLayout>
+
         <TextView
             android:id="@+id/today_counts"
             android:layout_width="match_parent"

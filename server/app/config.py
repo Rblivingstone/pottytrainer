@@ -18,6 +18,8 @@ class Settings:
     likely_window_min: int
     # Don't forecast anything until this many bowel movements are logged.
     min_bowel_movements: int
+    # Tell caregivers' phones when there are signs of constipation.
+    constipation_check: bool = True
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -36,6 +38,7 @@ class Settings:
             likely_threshold=float(os.environ.get("LIKELY_THRESHOLD", "0.80")),
             likely_window_min=int(os.environ.get("LIKELY_WINDOW_MINUTES", "60")),
             min_bowel_movements=int(os.environ.get("MIN_BOWEL_MOVEMENTS", "10")),
+            constipation_check=os.environ.get("CONSTIPATION_CHECK", "true").strip().lower() not in ("0", "false", "no", "off"),
         )
         for w in (s.high_window_min, s.likely_window_min):
             if w <= 0 or w % 5:

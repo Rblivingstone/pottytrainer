@@ -90,8 +90,9 @@ class ReportDocument private constructor(val pages: List<List<(Canvas) -> Unit>>
 
         fun h1(text: String) = place(textLayout(text, 20f, bold = true, color = Palette.PRIMARY), gapAfter = 2f)
 
-        fun h2(text: String) {
-            ensure(60f) // keep a heading with what follows
+        /** [keepWith]: room needed below the heading, so it isn't left alone at the bottom of a page. */
+        fun h2(text: String, keepWith: Float = 60f) {
+            ensure(keepWith + 30f)
             y += 8f
             place(textLayout(text, 13f, bold = true, color = Palette.PRIMARY), gapAfter = 3f)
             val lineY = y
@@ -239,13 +240,17 @@ class ReportDocument private constructor(val pages: List<List<(Canvas) -> Unit>>
                     listOf("Overall success rate (95% CI)", ci(s.potty, s.trips), ci(prev.potty, prev.trips)),
                     listOf("Pee success rate (95% CI)", ci(s.pottyPee, s.pee), ci(prev.pottyPee, prev.pee)),
                     listOf("BM success rate (95% CI)", ci(s.pottyBm, s.bm), ci(prev.pottyBm, prev.bm)),
-                    listOf("Pees per day with entries", perDay(s.pee, s.daysWithData), perDay(prev.pee, prev.daysWithData)),
-                    listOf("BMs per day with entries", perDay(s.bm, s.daysWithData), perDay(prev.bm, prev.daysWithData)),
+                    listOf("Pees per day with entries", num(s.peePerDay, 1), num(prev.peePerDay, 1)),
+                    listOf("BMs per day with entries", num(s.bmPerDay, 1), num(prev.bmPerDay, 1)),
                     listOf("Accident-free days", "${s.accidentFreeDays} of ${s.daysWithData}", "${prev.accidentFreeDays} of ${prev.daysWithData}"),
                     listOf("Longest accident-free streak", days(s.longestAccidentFreeStreak), days(prev.longestAccidentFreeStreak)),
                     listOf("Meals & snacks / drinks logged", "${s.meals} / ${s.drinks}", "${prev.meals} / ${prev.drinks}"),
                     listOf("Median time between BMs (Kaplan-Meier)", hours(a.bmSurvival.median), ""),
-                ),
+                ) + (if (s.laxatives + prev.laxatives > 0)
+                    listOf(listOf("Laxative doses logged", "${s.laxatives}", "${prev.laxatives}")) else emptyList()) +
+                    (if (s.cleanoutDays + prev.cleanoutDays > 0)
+                        listOf(listOf("Clean-out days (left out of daily figures)", "${s.cleanoutDays}", "${prev.cleanoutDays}"))
+                    else emptyList()),
                 listOf(3.2f, 2f, 2f),
             )
             if (!change.diff.isNaN()) {
@@ -253,17 +258,60 @@ class ReportDocument private constructor(val pages: List<List<(Canvas) -> Unit>>
                     "(95% CI ${signedPct(change.low)} to ${signedPct(change.high)}; two-proportion z-test ${pEq(change.p)}).")
             }
 
+            if (a.cleanouts.isNotEmpty()) cleanoutSection()
+
             h2("Highlights")
             bullets(highlights())
         }
 
-        private fun perDay(k: Int, days: Int) = if (days == 0) "–" else num(k.toDouble() / days, 1)
+        private fun dateTime(ms: Long): String {
+            val pattern = android.text.format.DateFormat.getBestDateTimePattern(locale, "MMMdjmm")
+            return java.time.Instant.ofEpochMilli(ms).atZone(a.zone).format(DateTimeFormatter.ofPattern(pattern, locale))
+        }
+
+        private fun cleanoutSection() {
+            h2("Constipation clean-outs")
+            table(
+                listOf("Started", "Ended", "Laxative doses", "BMs (accidents)", "Pees (accidents)", "First BM after"),
+                a.cleanouts.map { c ->
+                    val w = c.window
+                    listOf(
+                        dateTime(w.start),
+                        when {
+                            c.ongoing -> "Still going"
+                            w.ended -> dateTime(w.end)
+                            else -> dateTime(w.end) + " (auto)"
+                        },
+                        "${c.laxatives}",
+                        "${c.bms} (${c.bmAccidents})",
+                        "${c.pees} (${c.peeAccidents})",
+                        when {
+                            c.ongoing -> ""
+                            c.firstBmAfterHours != null -> hours(c.firstBmAfterHours) + " later"
+                            else -> "none within 72 h"
+                        },
+                    )
+                },
+                listOf(1.5f, 1.5f, 1f, 1.1f, 1.1f, 1.2f),
+            )
+            note("A clean-out, and the settling time after it until the first bowel movement, says nothing about the " +
+                "child's usual pattern. So these stretches are left out of the success rates, control charts, histograms " +
+                "and models in this report, and smart alerts were paused. Days that overlap a clean-out are shaded in the " +
+                "daily chart and left out of per-day figures. \"(auto)\": nobody ended the clean-out, so it ended itself after 7 days.")
+        }
+
         private fun signedPct(v: Double) = (if (v >= 0) "+" else "−") + String.format(locale, "%.1f", abs(v) * 100) + " pts"
 
         private fun highlights(): List<String> {
             val out = mutableListOf<String>()
             val s = a.summary
-            if (s.trips == 0) return listOf("No pee or BM entries this month yet.")
+            if (a.cleanouts.isNotEmpty()) {
+                val n = a.cleanouts.size
+                out += "This month includes ${if (n == 1) "a constipation clean-out" else "$n constipation clean-outs"} " +
+                    "(${a.cleanouts.sumOf { it.bms }} bowel movements, ${a.cleanouts.sumOf { it.laxatives }} laxative doses), " +
+                    "left out of the figures below."
+            }
+            if (s.trips == 0) return out + "No pee or BM entries this month yet."
             out += "${pctOf(s.potty, s.trips)} of ${s.trips} trips ended on the potty " +
                 "(${s.accidents} accident${if (s.accidents == 1) "" else "s"})."
             val ch = a.successChange
@@ -294,18 +342,19 @@ class ReportDocument private constructor(val pages: List<List<(Canvas) -> Unit>>
             java.time.LocalTime.of(h, 0).format(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT))
 
         private fun trends() {
-            h2("Day by day")
+            h2("Day by day", keepWith = 190f)
             val days = a.days.map { it.day }
-            val successLine = a.days.map { if (it.trips == 0) Double.NaN else (it.pottyPee + it.pottyBm).toDouble() / it.trips }.toDoubleArray()
+            val successLine = a.days.map { if (it.trips == 0 || it.cleanout) Double.NaN else (it.pottyPee + it.pottyBm).toDouble() / it.trips }.toDoubleArray()
             chart(170f, "Trips per day, and the share that were on the potty (line, right axis)",
                 listOf(Palette.PEE to "Pee on potty", Palette.BM to "BM on potty", Palette.ACCIDENT_LIGHT to "Pee accident",
-                    Palette.ACCIDENT to "BM accident", Palette.PRIMARY to "Success rate")) { c, r ->
+                    Palette.ACCIDENT to "BM accident", Palette.PRIMARY to "Success rate") +
+                    (if (a.days.any { it.cleanout }) listOf(Palette.CLEANOUT to "Clean-out day") else emptyList())) { c, r ->
                 Charts.stackedDaily(c, r, days, listOf(
                     Palette.PEE to a.days.map { it.pottyPee }.toIntArray(),
                     Palette.BM to a.days.map { it.pottyBm }.toIntArray(),
                     Palette.ACCIDENT_LIGHT to a.days.map { it.accidentPee }.toIntArray(),
                     Palette.ACCIDENT to a.days.map { it.accidentBm }.toIntArray(),
-                ), successLine, Palette.PRIMARY, "Trips")
+                ), successLine, Palette.PRIMARY, "Trips", a.days.map { it.cleanout }.toBooleanArray())
             }
             val labels = DayOfWeek.values().map { it.getDisplayName(TextStyle.SHORT, locale) }
             chart(120f, "Success rate by weekday (bars: share on the potty; whiskers: 95% Wilson interval)") { c, r ->
@@ -455,6 +504,10 @@ class ReportDocument private constructor(val pages: List<List<(Canvas) -> Unit>>
                 "Kaplan-Meier: each gap between BMs is an observed event; the open gap at the end of the period is censored. Greenwood 95% band.",
                 "Regressions: maximum likelihood (Newton-Raphson) with a very small ridge penalty for stability; Wald z-tests and 95% " +
                     "intervals; likelihood-ratio test against the intercept-only model. Predictors that didn't vary are dropped.",
+                "Clean-outs: from a \"clean-out started\" entry to \"clean-out ended\" (or 7 days later if never ended). Pees, BMs and " +
+                    "accidents during one are left out of success rates, accident figures and histograms; days that overlap one are " +
+                    "left out of per-day figures and control charts. Gaps between BMs and the hazard model also leave out the settling " +
+                    "time after a clean-out, until the first BM (at most 72 h), as the server's alert model does.",
                 "Everything was calculated on this phone from the shared log; nothing about this report was sent anywhere.",
             ))
         }

@@ -12,6 +12,8 @@
     <string name="status_learning">Connected. Alerts start once enough bowel movements have been logged on a phone.</string>
     <string name="status_next">Next alert around %1$s</string>
     <string name="status_none">No alert expected soon</string>
+    <string name="status_paused">Paused for a clean-out</string>
+    <string name="status_paused_detail">Alerts resume after the clean-out. Checked %1$s</string>
     <string name="status_last_checked">Checked %1$s</string>
     <string name="status_problem">%1$s Last good check: %2$s</string>
     <string name="status_never">never</string>

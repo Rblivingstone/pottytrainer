@@ -25,6 +25,8 @@ object Palette {
     val MUTED = Color.rgb(0x75, 0x75, 0x75)
     val GRID = Color.rgb(0xE6, 0xE6, 0xE6)
     val BAND = Color.argb(0x40, 0x2E, 0x7D, 0x6B)
+    /** Background of days that overlap a constipation clean-out. */
+    val CLEANOUT = Color.rgb(0xDD, 0xE0, 0xF3)
 }
 
 /** Minimal chart toolkit drawing in PDF points onto any Canvas. */
@@ -112,13 +114,16 @@ object Charts {
     /** Day-by-day stacked bars with an optional 0-100% line on a right-hand axis. */
     fun stackedDaily(
         c: Canvas, r: RectF, days: List<Int>, stacks: List<Pair<Int, IntArray>>, line: DoubleArray?, lineColor: Int,
-        yTitle: String,
+        yTitle: String, shade: BooleanArray? = null,
     ) {
         val totals = days.indices.map { i -> stacks.sumOf { it.second[i] } }
         val yMax = max(1.0, ticks(0.0, (totals.maxOrNull() ?: 1).toDouble()).last())
         val xt = days.filter { it == 1 || it % 5 == 0 }.map { it.toDouble() to it.toString() }
         val f = Frame(c, r, 0.5, days.size + 0.5, 0.0, yMax, xTicks = xt, yTitle = yTitle, xTitle = "Day of month")
         val bw = f.plot.width() / days.size * 0.7f
+        if (shade != null) for (i in days.indices) {
+            if (shade[i]) c.drawRect(f.x(days[i] - 0.5), f.plot.top, f.x(days[i] + 0.5), f.plot.bottom, paint(Palette.CLEANOUT))
+        }
         for (i in days.indices) {
             var base = 0.0
             for ((color, values) in stacks) {

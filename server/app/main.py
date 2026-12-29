@@ -13,6 +13,7 @@ from fastapi import Depends, FastAPI, HTTPException, Query, Response, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import AwareDatetime, BaseModel
 
+from . import constipation
 from . import model as m
 from .config import Settings
 from .db import Database, Event
@@ -20,6 +21,7 @@ from .db import Database, Event
 EventType = Literal[
     "meal_small", "meal_medium", "meal_large", "snack", "drink",
     "bowel_movement", "urination", "accident_bm", "accident_urine",
+    "laxative", "cleanout_start", "cleanout_end",
 ]
 assert set(EventType.__args__) == set(m.EVENT_TYPES)  # type: ignore[attr-defined]
 
@@ -55,10 +57,25 @@ class CurveOut(BaseModel):
     points: list[CurvePoint]
 
 
+class ConstipationOut(BaseModel):
+    """Signs of constipation: caregivers may want to consider a clean-out."""
+    recommend: bool
+    reasons: list[str]
+    # Unchanged until the situation changes (e.g. a BM is logged), so phones
+    # can avoid repeating the same notification.
+    key: str | None
+
+
 class ForecastOut(BaseModel):
     generated_at: datetime
     model_ready: bool
     last_bowel_movement_at: datetime | None
+    # Smart alerts are paused during a constipation clean-out ("cleanout") and
+    # after it until the first bowel movement ("settling", at most until
+    # `paused_until`). While paused, no alert times or curve are returned.
+    paused: Literal["cleanout", "settling"] | None = None
+    paused_until: datetime | None = None
+    constipation: ConstipationOut | None = None  # None when the check is turned off
     high: AlertOut    # audible: likely BM within ~15 min
     likely: AlertOut  # silent: likely BM within ~60 min
     curve: CurveOut
@@ -161,7 +178,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "high": m.AlertRule(settings.high_threshold, settings.high_window_min),
             "likely": m.AlertRule(settings.likely_threshold, settings.likely_window_min),
         }
+        paused, paused_until = m.pause_state(events, now)
         f = m.forecast(model, events, now, settings.timezone, rules)
+        if paused:
+            for d in f.values():
+                d.update(alert_at=None, probability_now=0.0)
 
         def alert(d: dict) -> AlertOut:
             return AlertOut(
@@ -172,7 +193,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             )
 
         window = settings.likely_window_min
-        points = m.curve(model, events, now, settings.timezone, window_minutes=window)
+        points = [] if paused else m.curve(model, events, now, settings.timezone, window_minutes=window)
         curve = CurveOut(
             window_minutes=window,
             points=[CurvePoint(at=_dt(t), p=round(p, 4)) for t, p in points],
@@ -181,7 +202,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                       default=None)
         return ForecastOut(generated_at=_dt(now), model_ready=model.ready,
                            last_bowel_movement_at=_dt(last_bm) if last_bm is not None else None,
+                           paused=paused, paused_until=_dt(paused_until) if paused_until is not None else None,
+                           constipation=check(events, now),
                            high=alert(f["high"]), likely=alert(f["likely"]), curve=curve)
+
+    def check(events: list[Event], now: float) -> ConstipationOut | None:
+        if not settings.constipation_check:
+            return None
+        a = constipation.assess(events, now)
+        return ConstipationOut(recommend=a.recommend, reasons=a.reasons, key=a.key)
 
     @app.post("/v1/pairing-code", response_model=PairingCodeOut, dependencies=auth)
     def create_pairing_code() -> PairingCodeOut:

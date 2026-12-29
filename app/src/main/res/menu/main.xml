@@ -9,6 +9,14 @@
         android:showAsAction="never"
         android:title="@string/menu_report" />
     <item
+        android:id="@+id/menu_cleanout"
+        android:showAsAction="never"
+        android:title="@string/menu_cleanout_start" />
+    <item
+        android:id="@+id/menu_laxative"
+        android:showAsAction="never"
+        android:title="@string/menu_laxative" />
+    <item
         android:id="@+id/menu_settings"
         android:showAsAction="never"
         android:title="@string/settings" />

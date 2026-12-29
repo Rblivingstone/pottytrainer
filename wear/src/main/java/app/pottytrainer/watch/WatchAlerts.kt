@@ -25,6 +25,7 @@ object WatchAlerts {
             .putLong(ACTION_HIGH, f.highAlertAt ?: 0L)
             .putLong(ACTION_LIKELY, f.likelyAlertAt ?: 0L)
             .putLong("last_bm", f.lastBowelMovementAt ?: 0L)
+            .putBoolean("paused", f.paused)
             .putLong("last_ok", System.currentTimeMillis())
             .remove("last_error")
             .apply()
@@ -82,6 +83,7 @@ object WatchAlerts {
         val lastError: String?,
         val modelReady: Boolean,
         val nextSpokenAt: Long?,
+        val paused: Boolean = false,
     )
 
     fun status(context: Context): Status {
@@ -91,6 +93,7 @@ object WatchAlerts {
             lastError = p.getString("last_error", null),
             modelReady = p.getBoolean("model_ready", false),
             nextSpokenAt = p.getLong("next_spoken", 0L).takeIf { it > System.currentTimeMillis() - 60_000 },
+            paused = p.getBoolean("paused", false),
         )
     }
 

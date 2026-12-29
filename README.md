@@ -35,6 +35,9 @@ alerts you when a bowel movement is likely:
   accidents, food and drink). Tap any entry to change its type, date or time,
   or to delete it; **Add past entry** records something after the fact.
   Changes reach everyone's phone. Older history loads from the server.
+- **Constipation clean-outs** – record a laxative clean-out so it doesn't
+  confuse smart alerts or the report, and get a caregiver notification when
+  the log shows signs of constipation (see below).
 - **Monthly report** – *Monthly report* (or the menu) builds an analysis of
   any month on demand, entirely on the phone (see below). Save it as a PDF or print it.
 - **Smart alerts** from a model trained on your own data, running on your
@@ -73,6 +76,65 @@ With little data, sections that need more entries say so instead of showing a
 model. If the server can't be reached, the report uses what this phone has
 stored and says so on the first page.
 
+## Constipation and clean-outs
+
+### Recording a clean-out
+
+When laxatives are given to clear constipation, choose **Start constipation
+clean-out** from the menu. While it runs, a card on the main screen shows how
+many doses and bowel movements have been logged, with **Laxative given** and
+**End clean-out** buttons. Keep logging each bowel movement as usual. Tap
+**End clean-out** once bowel movements have settled down, not when the last
+dose is given. If nobody ends it, it ends by itself after 7 days. A past
+clean-out can be added from the full log (*Add past entry*, types *Clean-out
+started* and *Clean-out ended*), and doses at other times with **Log laxative
+dose** in the menu.
+
+A clean-out would otherwise confuse the analysis in several ways: dozens of
+bowel movements in two days, many of them accidents, then often a day or two
+with none while the bowel refills. So:
+
+- **Smart alerts pause** for every phone and watch during the clean-out and
+  afterwards until the first bowel movement (at most 3 days). Scheduled
+  reminders still play.
+- **The alert model leaves it out**: no training data comes from the clean-out
+  or the settling time after it, and its bowel movements don't count towards
+  the minimum needed to start. In a simulated two months with a clean-out,
+  recording it kept the model within 0.26 of its normal coefficients (log-odds,
+  per standard deviation); leaving it unrecorded moved them by up to 2.4.
+- **The monthly report** lists each clean-out (doses, bowel movements,
+  accidents, how long until the first bowel movement afterwards) and leaves it
+  out of success rates, accident figures, histograms, control charts and
+  models. Clean-out days are shaded in the daily chart.
+
+### Signs of constipation
+
+The server checks the shared log for signs of constipation, compared with the
+child's own usual pattern over the previous four weeks:
+
+- no bowel movement for 3 days or more
+- 2 or fewer bowel movements in the last 7 days, or less than half the usual number
+- more poop accidents than usual (frequent small accidents can be leakage
+  around a blockage)
+- more pee accidents than usual over the last 3 days, as a share of all pees
+  (a full bowel presses on the bladder). This only adds weight to another
+  sign, since illness or a bladder infection can do the same.
+- fewer drinks than usual (this only adds weight to another sign)
+
+When enough of these add up, every caregiver's phone gets a **Signs of
+constipation** notification (the *Caregiver advice* channel) saying what was
+seen, and the main screen shows a card with **Start clean-out** and **Not
+now**. It repeats at most once a day while the signs last, and **Not now**
+snoozes it for a day. It stays quiet during a clean-out and for a week after,
+when nobody has logged anything in the last day (or on fewer than 6 of the
+last 7 days), and for the first two weeks of logging.
+
+This is a prompt to check, not a diagnosis: follow your child's doctor's
+advice on when and how to do a clean-out. The phones receive it when they
+check in with the server (every 15 minutes in the background), so like
+everything else here it doesn't use Google/Firebase push. To turn it off for
+everyone, set `CONSTIPATION_CHECK=false` in the server's `.env`.
+
 ## Sharing with other caregivers
 
 Everyone who installs the app and connects it to **the same server address
@@ -95,8 +157,8 @@ people you trust (see `server/README.md` to change it).
 
 > **Updating from an earlier version?** Update your server first
 > (`git pull` then `docker compose up -d --build`, see `server/README.md`),
-> then the phones. An older server doesn't know about pee and accident
-> entries and would reject them.
+> then the phones. An older server doesn't know about pee, accident,
+> laxative and clean-out entries and would reject them.
 
 ## Smartwatch (Wear OS)
 

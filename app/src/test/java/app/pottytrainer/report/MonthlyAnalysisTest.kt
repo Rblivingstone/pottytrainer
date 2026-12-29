@@ -83,6 +83,62 @@ class MonthlyAnalysisTest {
         assertNull(a.hazardModel.fit)
     }
 
+    /**
+     * Adds a clean-out on Nov 10-12: laxatives, a BM (many of them accidents)
+     * every ~75 min while awake, then no BM until Nov 14.
+     */
+    private fun withCleanout(events: List<LoggedEvent>): List<LoggedEvent> {
+        val start = month.atDay(10).atTime(8, 0).atZone(zone).toInstant().toEpochMilli()
+        val end = month.atDay(12).atTime(18, 0).atZone(zone).toInstant().toEpochMilli()
+        val quietUntil = month.atDay(14).atStartOfDay(zone).toInstant().toEpochMilli()
+        val out = events.filterNot { it.type.isBowelMovement && it.occurredAt in start until quietUntil }.toMutableList()
+        var id = 0
+        fun add(type: EventType, at: Long) { out += LoggedEvent("c${id++}", type, at, true) }
+        add(EventType.CLEANOUT_START, start)
+        add(EventType.CLEANOUT_END, end)
+        for (d in 10..12) {
+            for (hr in listOf(8, 18)) add(EventType.LAXATIVE, month.atDay(d).atTime(hr, 0).atZone(zone).toInstant().toEpochMilli())
+            var t = month.atDay(d).atTime(9, 0).atZone(zone).toInstant().toEpochMilli()
+            val stop = minOf(month.atDay(d).atTime(20, 0).atZone(zone).toInstant().toEpochMilli(), end)
+            while (t < stop) {
+                add(if (id % 2 == 0) EventType.ACCIDENT_BM else EventType.BOWEL_MOVEMENT, t)
+                t += 75 * 60_000L
+            }
+        }
+        return out.sortedBy { it.occurredAt }
+    }
+
+    @Test
+    fun cleanoutIsReportedButLeftOutOfTheFigures() {
+        val later = month.plusMonths(2).atDay(1).atStartOfDay(zone).toInstant().toEpochMilli()
+        val base = simulate()
+        val plain = MonthlyAnalysis(base, month, zone, later)
+        val a = MonthlyAnalysis(withCleanout(base), month, zone, later)
+
+        val c = a.cleanouts.single()
+        assertTrue(c.window.ended)
+        assertEquals(6, c.laxatives)
+        assertTrue(c.bms > 20 && c.bmAccidents > 10)
+        assertTrue(c.firstBmAfterHours!! in 24.0..72.0)
+        assertEquals(listOf(10, 11, 12), a.days.filter { it.cleanout }.map { it.day })
+        assertEquals(3, a.summary.cleanoutDays)
+        assertEquals(6, a.summary.laxatives)
+
+        // The many laxative-driven accidents don't drag the success rate down.
+        val rate = a.summary.potty.toDouble() / a.summary.trips
+        val plainRate = plain.summary.potty.toDouble() / plain.summary.trips
+        assertEquals(plainRate, rate, 0.03)
+        assertTrue(a.trips.none { c.window.covers(it.at) })
+        assertEquals(27, a.pChartDays.size)
+
+        // No BM gap touches the clean-out or the empty-bowel stretch after it.
+        assertTrue(a.bmIntervals.all { it.second < 40 })
+        assertTrue(a.bmIntervals.size < plain.bmIntervals.size)
+        assertNotNull(a.hazardModel.fit)
+        assertTrue(a.hazardModel.auc60 > 0.75)
+        assertTrue(a.hazardModel.bins < plain.hazardModel.bins)
+    }
+
     @Test
     fun currentMonthStopsAtToday() {
         val now = month.atDay(10).atTime(12, 0).atZone(zone).toInstant().toEpochMilli()

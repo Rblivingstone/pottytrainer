@@ -84,6 +84,7 @@ class WatchActivity : Activity() {
         val lastOk = if (s.lastOk > 0) time(s.lastOk) else getString(R.string.status_never)
         status.text = when {
             s.lastOk == 0L || !s.modelReady -> getString(R.string.status_listening)
+            s.paused -> getString(R.string.status_paused)
             s.nextSpokenAt != null -> getString(R.string.status_next, time(s.nextSpokenAt))
             else -> getString(R.string.status_none)
         }
@@ -91,6 +92,7 @@ class WatchActivity : Activity() {
             s.lastError != null -> getString(R.string.status_problem, s.lastError, lastOk)
             s.lastOk == 0L -> getString(R.string.status_checking)
             !s.modelReady -> getString(R.string.status_learning)
+            s.paused -> getString(R.string.status_paused_detail, lastOk)
             else -> getString(R.string.status_last_checked, lastOk)
         }
     }

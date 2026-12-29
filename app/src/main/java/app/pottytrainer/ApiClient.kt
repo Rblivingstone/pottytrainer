@@ -11,6 +11,9 @@ class HttpException(val code: Int, message: String) : IOException("HTTP $code: $
 
 data class CurvePoint(val at: Long, val p: Float)
 
+/** The server sees signs of constipation; caregivers may want to consider a clean-out. */
+data class ConstipationAdvice(val key: String, val reasons: List<String>)
+
 data class Forecast(
     val generatedAt: Long,
     val modelReady: Boolean,
@@ -21,6 +24,10 @@ data class Forecast(
     /** P(BM within [curveWindowMinutes] of each time) over the next 24 h; empty until ready. */
     val curve: List<CurvePoint> = emptyList(),
     val curveWindowMinutes: Int = 60,
+    /** "cleanout" or "settling" while smart alerts are paused for a clean-out, else null. */
+    val paused: String? = null,
+    /** Present only while the server recommends considering a clean-out. */
+    val constipation: ConstipationAdvice? = null,
 )
 
 /** Minimal HTTPS client for the self-hosted API, using only framework classes. */
@@ -77,6 +84,8 @@ class ApiClient(
             likelyAlertAt = at("likely"),
             curve = curve,
             curveWindowMinutes = curveObj?.optInt("window_minutes", 60) ?: 60,
+            paused = if (o.isNull("paused")) null else o.optString("paused").takeIf { it.isNotEmpty() },
+            constipation = parseConstipation(o.optJSONObject("constipation")),
         )
     }
 
@@ -111,6 +120,13 @@ class ApiClient(
     }
 
     companion object {
+        /** Parses the forecast's "constipation" object (pure; unit-tested). */
+        fun parseConstipation(c: JSONObject?): ConstipationAdvice? {
+            if (c == null || !c.optBoolean("recommend") || c.isNull("key")) return null
+            val arr = c.optJSONArray("reasons")
+            return ConstipationAdvice(c.getString("key"), (0 until (arr?.length() ?: 0)).map { arr!!.getString(it) })
+        }
+
         fun parseTime(s: String): Long = OffsetDateTime.parse(s).toInstant().toEpochMilli()
     }
 }

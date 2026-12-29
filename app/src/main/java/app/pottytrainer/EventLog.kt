@@ -14,11 +14,17 @@ enum class EventType(val apiName: String, val labelRes: Int) {
     BOWEL_MOVEMENT("bowel_movement", R.string.log_bm),
     URINATION("urination", R.string.log_pee),
     ACCIDENT_URINE("accident_urine", R.string.log_accident_pee),
-    ACCIDENT_BM("accident_bm", R.string.log_accident_bm);
+    ACCIDENT_BM("accident_bm", R.string.log_accident_bm),
+    LAXATIVE("laxative", R.string.log_laxative),
+    CLEANOUT_START("cleanout_start", R.string.log_cleanout_start),
+    CLEANOUT_END("cleanout_end", R.string.log_cleanout_end);
 
     /** A poop accident is still a bowel movement, so it counts for the forecast. */
     val isBowelMovement: Boolean get() = this == BOWEL_MOVEMENT || this == ACCIDENT_BM
     val isAccident: Boolean get() = this == ACCIDENT_URINE || this == ACCIDENT_BM
+
+    /** Laxative doses and clean-out start/end entries. */
+    val isCleanout: Boolean get() = this == LAXATIVE || this == CLEANOUT_START || this == CLEANOUT_END
 
     companion object {
         fun fromApi(name: String): EventType? = values().firstOrNull { it.apiName == name }
